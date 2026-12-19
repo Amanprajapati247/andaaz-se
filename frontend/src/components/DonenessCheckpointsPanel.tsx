@@ -135,9 +135,14 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
 
       <section className="rounded-3xl bg-charcoal text-cream p-5 sm:p-6 shadow-md space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Camera className="w-5 h-5 text-ghee" />
-            <h3 className="font-display text-lg font-bold">Check Your Pan</h3>
+          <div>
+            <div className="flex items-center gap-2">
+              <Camera className="w-5 h-5 text-ghee" />
+              <h3 className="font-display text-lg font-bold">Check Your Pan</h3>
+            </div>
+            <p className="text-xs text-stone-300 mt-0.5">
+              Upload your pan photo, or test with sample stages:
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -161,7 +166,7 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
               onClick={() => runPanCheck({ presetStage: 'early' })}
               className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium disabled:opacity-50"
             >
-              Too Early
+              Sample: Too Early
             </button>
             <button
               type="button"
@@ -169,7 +174,7 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
               onClick={() => runPanCheck({ presetStage: 'almost' })}
               className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium disabled:opacity-50"
             >
-              Almost
+              Sample: Almost
             </button>
             <button
               type="button"
@@ -177,7 +182,7 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
               onClick={() => runPanCheck({ presetStage: 'target' })}
               className="px-3 py-2 rounded-full bg-cardamom hover:bg-emerald-700 text-xs font-semibold disabled:opacity-50"
             >
-              Target Look
+              Sample: Ready Look
             </button>
           </div>
         </div>

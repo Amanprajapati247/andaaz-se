@@ -91,9 +91,14 @@ export function App() {
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-terracotta to-saffron text-white flex items-center justify-center shadow-sm">
               <Flame className="w-5 h-5" />
             </div>
-            <span className="font-display text-xl font-bold tracking-tight text-ink">
-              Andaaz Se
-            </span>
+            <div>
+              <span className="font-display text-xl font-bold tracking-tight text-ink">
+                Andaaz Se
+              </span>
+              <p className="text-[11px] text-stone-500 hidden sm:block leading-none">
+                Dadi’s recipes, measured for beginners
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -185,7 +190,7 @@ export function App() {
           activeRecipe && (
             <>
               {/* Clean Compact Recipe Header */}
-              <section className="rounded-3xl bg-white border border-stone-200/80 shadow-sm p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <section className="rounded-3xl bg-white border border-stone-200/80 shadow-sm p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
                     {activeRecipe.title}
@@ -203,30 +208,21 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('cook')}
-                    className="px-5 py-2.5 rounded-full bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition shadow-sm"
-                  >
-                    Start Cooking
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('doneness')}
-                    className="px-4 py-2.5 rounded-full bg-parchment hover:bg-amber-100 text-ink text-sm font-semibold transition"
-                  >
-                    Check Pan
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('cook')}
+                  className="self-start md:self-auto px-5 py-2.5 rounded-full bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition shadow-sm shrink-0"
+                >
+                  Start Cooking →
+                </button>
               </section>
 
-              {/* Clean Segmented Tabs */}
+              {/* Guided 3-Step Tabs + AWS */}
               <nav className="inline-flex flex-wrap items-center gap-1.5 bg-white/90 p-1.5 rounded-2xl border border-stone-200/80 shadow-sm">
                 {[
-                  { id: 'decoder' as TabId, label: 'Watch & Decode', icon: Video },
-                  { id: 'doneness' as TabId, label: 'Check Pan', icon: Camera },
-                  { id: 'cook' as TabId, label: 'Cook Mode', icon: Utensils },
+                  { id: 'decoder' as TabId, label: '1. Watch & Learn', icon: Video },
+                  { id: 'doneness' as TabId, label: '2. Check My Pan', icon: Camera },
+                  { id: 'cook' as TabId, label: '3. Cook Step-by-Step', icon: Utensils },
                   { id: 'aws' as TabId, label: 'AWS', icon: Cloud },
                 ].map((tab) => {
                   const Icon = tab.icon;

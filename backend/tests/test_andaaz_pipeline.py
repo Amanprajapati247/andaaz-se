@@ -131,6 +131,20 @@ def test_voice_coach_qa_and_custom_video_upload(tmp_path: Path) -> None:
         assert "cardamom" in a1["answer"].lower() or "tsp" in a1["answer"].lower()
         assert a1["jump_to_sec"] is not None
 
+        ask_ing = client.post(
+            "/api/recipes/dadi-gajar-halwa/ask",
+            json={"question": "What ingredients do I need?", "current_video_sec": 0.0, "active_step": 1},
+        )
+        assert ask_ing.status_code == 200
+        assert "ghee" in ask_ing.json()["answer"].lower()
+
+        ask_sub = client.post(
+            "/api/recipes/dadi-gajar-halwa/ask",
+            json={"question": "Can I substitute butter for ghee?", "current_video_sec": 0.0, "active_step": 1},
+        )
+        assert ask_sub.status_code == 200
+        assert "butter" in ask_sub.json()["answer"].lower()
+
         # Create a 4-second synthetic MP4 video with a motion burst around t=2.0s
         vid_path = tmp_path / "custom_chai.mp4"
         writer = cv2.VideoWriter(

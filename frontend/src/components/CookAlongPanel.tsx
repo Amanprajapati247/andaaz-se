@@ -34,11 +34,13 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
 }) => {
   const [activeStep, setActiveStep] = useState(1);
   const [showAllSteps, setShowAllSteps] = useState(false);
+  const [targetServings, setTargetServings] = useState(recipe.servings);
   const [checkedIngredients, setCheckedIngredients] = useState<Record<number, boolean>>({});
   const [timerSec, setTimerSec] = useState<number>(
     Math.round((recipe.steps[0]?.duration_min ?? 3) * 60)
   );
   const [timerRunning, setTimerRunning] = useState(false);
+  const [timerDone, setTimerDone] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
 
   const [question, setQuestion] = useState('');
@@ -54,12 +56,33 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
     },
   ]);
 
+  const playChime = () => {
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.6);
+    } catch {
+      // ignore audio context blocks
+    }
+  };
+
   useEffect(() => {
     setActiveStep(1);
+    setTargetServings(recipe.servings);
     setCheckedIngredients({});
     setTimerRunning(false);
+    setTimerDone(false);
     setTimerSec(Math.round((recipe.steps[0]?.duration_min ?? 3) * 60));
-  }, [recipe.recipe_id, recipe.steps]);
+  }, [recipe.recipe_id, recipe.steps, recipe.servings]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -67,6 +90,8 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
       setTimerSec((prev) => {
         if (prev <= 1) {
           setTimerRunning(false);
+          setTimerDone(true);
+          playChime();
           return 0;
         }
         return prev - 1;
@@ -74,6 +99,19 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
     }, 1000);
     return () => window.clearInterval(id);
   }, [timerRunning]);
+
+  const scaleFactor = targetServings / Math.max(1, recipe.servings);
+  const scaleMeasure = (text: string): string => {
+    if (Math.abs(scaleFactor - 1) < 0.01) return text;
+    return text.replace(/(\d+(?:\.\d+)?)\s*\/\s*(\d+)|\b\d+(?:\.\d+)?\b/g, (m, num, den) => {
+      if (num && den) {
+        const val = (Number(num) / Number(den)) * scaleFactor;
+        return Number.isInteger(val) ? String(val) : val.toFixed(1).replace(/\.0$/, '');
+      }
+      const val = Number(m) * scaleFactor;
+      return val >= 10 ? String(Math.round(val)) : val.toFixed(1).replace(/\.0$/, '');
+    });
+  };
 
   const currentStep =
     recipe.steps.find((s) => s.step_number === activeStep) ?? recipe.steps[0] ?? null;
@@ -83,6 +121,7 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
     const st = recipe.steps.find((s) => s.step_number === stepNumber);
     if (st) {
       setTimerRunning(false);
+      setTimerDone(false);
       setTimerSec(Math.max(30, Math.round(st.duration_min * 60)));
     }
   };
@@ -243,9 +282,17 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
                     <span className="font-mono font-bold text-sm w-12">
                       {formatShortTime(timerSec)}
                     </span>
+                    {timerDone && (
+                      <span className="text-[11px] font-semibold text-ghee animate-pulse">
+                        Done!
+                      </span>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setTimerRunning((r) => !r)}
+                      onClick={() => {
+                        setTimerDone(false);
+                        setTimerRunning((r) => !r);
+                      }}
                       className="w-7 h-7 rounded-full bg-saffron hover:bg-terracotta text-white flex items-center justify-center"
                       aria-label={timerRunning ? 'Pause' : 'Start'}
                     >
@@ -259,6 +306,7 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
                       type="button"
                       onClick={() => {
                         setTimerRunning(false);
+                        setTimerDone(false);
                         setTimerSec(Math.max(30, Math.round(currentStep.duration_min * 60)));
                       }}
                       className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-cream flex items-center justify-center"
@@ -315,23 +363,46 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
         )}
 
         <div className="bg-white rounded-3xl border border-stone-200/80 shadow-sm p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
             <h3 className="font-display text-lg font-bold text-ink">Ingredients</h3>
-            <button
-              type="button"
-              onClick={handleCopyMarkdown}
-              className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-parchment text-ink"
-            >
-              {copiedMd ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-cardamom" /> Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" /> Copy
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 bg-cream border border-stone-200 rounded-full px-2.5 py-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setTargetServings((s) => Math.max(1, s - 1))}
+                  className="w-5 h-5 rounded-full hover:bg-parchment font-bold text-ink"
+                  aria-label="Decrease servings"
+                >
+                  −
+                </button>
+                <span className="font-medium text-ink min-w-[68px] text-center">
+                  {targetServings} servings
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTargetServings((s) => Math.min(24, s + 1))}
+                  className="w-5 h-5 rounded-full hover:bg-parchment font-bold text-ink"
+                  aria-label="Increase servings"
+                >
+                  +
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyMarkdown}
+                className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full bg-parchment text-ink"
+              >
+                {copiedMd ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-cardamom" /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" /> Copy
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           <div className="divide-y divide-stone-100">
@@ -356,7 +427,7 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
                     </span>
                   </div>
                   <span className="shrink-0 text-xs sm:text-sm font-semibold text-terracotta">
-                    {ing.exact_metric}
+                    {scaleMeasure(ing.exact_metric)}
                   </span>
                 </label>
               );

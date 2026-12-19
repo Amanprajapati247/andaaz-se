@@ -33,9 +33,12 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
     setCurrentTime(seekRequest.sec);
   }, [seekRequest, recipe.duration_sec]);
 
-  const handleSeek = (sec: number, cue?: AndaazCue) => {
+  const handleSeek = (sec: number, cue?: AndaazCue, autoPlay = true) => {
     if (videoRef.current) {
       videoRef.current.currentTime = Math.max(0, Math.min(sec, recipe.duration_sec));
+      if (autoPlay) {
+        videoRef.current.play().catch(() => {});
+      }
     }
     setCurrentTime(sec);
     onTimeUpdate(sec);
@@ -125,7 +128,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              handleSeek(ratio * recipe.duration_sec);
+              handleSeek(ratio * recipe.duration_sec, undefined, false);
             }}
           >
             <div
@@ -142,7 +145,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
                   title={cue.spoken_phrase}
                   onClick={(ev) => {
                     ev.stopPropagation();
-                    handleSeek(cue.gesture_peak_sec, cue);
+                    handleSeek(cue.gesture_peak_sec, cue, true);
                   }}
                   className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full transition ${
                     isSelected
@@ -154,6 +157,19 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
               );
             })}
           </div>
+
+          {activeCue && (
+            <div className="rounded-2xl bg-parchment/60 border border-amber-200/70 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div className="truncate">
+                <span className="text-stone-500">“{activeCue.spoken_phrase}”</span>
+                <span className="mx-1.5 text-saffron font-bold">→</span>
+                <strong className="text-ink">{activeCue.decoded_measurement}</strong>
+              </div>
+              <span className="shrink-0 font-semibold text-cardamom">
+                {Math.round(activeCue.confidence * 100)}% match
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

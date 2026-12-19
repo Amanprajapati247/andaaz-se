@@ -540,23 +540,23 @@ def run_strands_recipe_pipeline(
                 visual_markers=meta.get(
                     "visual_markers",
                     [
-                        f"Mixture color reaches {cue.cv_signals.hex_target}",
-                        f"Surface specular gloss rises to {cue.cv_signals.gloss_index_target:.1f}",
-                        "Moisture steam eases and oil/ghee beads appear along pan edges",
+                        "Color deepens into a rich, toasted tone",
+                        "Gentle sheen appears along the pan edges",
+                        "Watery steam settles and aroma turns warm",
                     ],
                 ),
                 sensory_cues=meta.get(
                     "sensory_cues",
                     {
-                        "sight": f"Glossy {cue.cv_signals.hex_target} sheen with glistening edges",
-                        "sound": "Fast watery sizzle slows into a soft gentle fry",
-                        "aroma": "Warm toasted ghee and caramelized sweetness",
-                        "stir_feel": "Mixture glides cleanly off the spatula without sticking",
+                        "sight": "Rich glossy coat with tiny oil or ghee beads at the rim",
+                        "sound": "Sharp sizzle softens into a gentle fry",
+                        "aroma": "Warm toasted spices and caramelized sweetness",
+                        "stir_feel": "Mixture glides cleanly off the spoon without sticking",
                     },
                 ),
                 common_beginner_mistake=meta.get(
                     "common_beginner_mistake",
-                    "Moving to the next step while raw watery steam is still visible — wait for the glossy sheen!",
+                    "Moving to the next step while watery steam is still rising — wait for the glossy sheen.",
                 ),
             )
             checkpoints.append(cp)
@@ -598,6 +598,7 @@ def run_strands_recipe_pipeline(
         preset_steps = (recipe_preset_meta or {}).get("steps")
 
         if preset_ings:
+            cue_by_id = {c.cue_id: c for c in cues}
             for item in preset_ings:
                 matched = next(
                     (
@@ -611,6 +612,13 @@ def run_strands_recipe_pipeline(
                     ),
                     item.get("linked_cue_id"),
                 )
+                # Keep Cue Spotlight & Ingredients Ledger 100% consistent
+                if matched and matched in cue_by_id and cue_by_id[matched].cue_type == "quantity_gesture":
+                    cue_by_id[matched].decoded_measurement = (
+                        f"{item['exact_metric']} {item['name'].split('(')[0].strip().lower()}"
+                        if item["exact_metric"].lower() not in cue_by_id[matched].decoded_measurement.lower()
+                        else cue_by_id[matched].decoded_measurement
+                    )
                 ingredients.append(IngredientItem(**{**item, "linked_cue_id": matched}))
         else:
             for cue in cues:
@@ -760,6 +768,16 @@ def run_strands_coach_qa(
                 f"For **{matched_cp.title}**, look for: {matched_cp.sensory_cues.get('sight', 'rich glossy texture')}. "
                 f"{matched_cp.common_beginner_mistake}"
             )
+        elif any(k in q for k in ("ingredient", "need", "shopping", "items", "list")):
+            top_ings = ", ".join(f"{i.name} ({i.exact_metric})" for i in recipe.ingredients[:5])
+            reply = f"You will need: **{top_ings}**."
+        elif any(k in q for k in ("substitute", "replace", "instead", "butter", "oil", "vegan")):
+            reply = (
+                "You can swap pure desi ghee 1:1 with **unsalted butter** or neutral **coconut/sunflower oil**, "
+                "and full-cream dairy milk with **rich oat or almond milk** (simmer 3–4 min longer)."
+            )
+        elif any(k in q for k in ("long", "time", "minutes", "how fast")):
+            reply = f"Total cooking time is around **{recipe.total_time_min} minutes** across {len(recipe.steps)} steps."
         elif any(k in q for k in ("heat", "flame", "aanch", "gas", "high", "low")):
             st = next((s for s in recipe.steps if s.step_number == step_num), recipe.steps[0])
             answer_box["jump_sec"] = st.start_sec
