@@ -756,7 +756,17 @@ def run_strands_coach_qa(
                 recipe.doneness_checkpoints[0] if recipe.doneness_checkpoints else None,
             )
 
-        if matched_cue and any(k in q for k in ("how much", "kitna", "thoda", "chutki", "katori", "measure", "cardamom", "elaichi", "ghee", "sugar", "milk", "salt")):
+        if any(k in q for k in ("substitute", "replace", "instead", "butter", "oil", "vegan")):
+            reply = (
+                "You can swap pure desi ghee 1:1 with **unsalted butter** or neutral **coconut/sunflower oil**, "
+                "and full-cream dairy milk with **rich oat or almond milk** (simmer 3–4 min longer)."
+            )
+        elif any(k in q for k in ("ingredient", "need", "shopping", "items", "list")):
+            top_ings = ", ".join(f"{i.name} ({i.exact_metric})" for i in recipe.ingredients[:5])
+            reply = f"You will need: **{top_ings}**."
+        elif any(k in q for k in ("long", "time", "minutes", "how fast")):
+            reply = f"Total cooking time is around **{recipe.total_time_min} minutes** across {len(recipe.steps)} steps."
+        elif matched_cue and any(k in q for k in ("how much", "kitna", "thoda", "chutki", "katori", "measure", "cardamom", "elaichi", "ghee", "sugar", "milk", "salt")):
             answer_box["cue_id"] = matched_cue.cue_id
             answer_box["jump_sec"] = matched_cue.gesture_peak_sec
             reply = (
@@ -768,16 +778,6 @@ def run_strands_coach_qa(
                 f"For **{matched_cp.title}**, look for: {matched_cp.sensory_cues.get('sight', 'rich glossy texture')}. "
                 f"{matched_cp.common_beginner_mistake}"
             )
-        elif any(k in q for k in ("ingredient", "need", "shopping", "items", "list")):
-            top_ings = ", ".join(f"{i.name} ({i.exact_metric})" for i in recipe.ingredients[:5])
-            reply = f"You will need: **{top_ings}**."
-        elif any(k in q for k in ("substitute", "replace", "instead", "butter", "oil", "vegan")):
-            reply = (
-                "You can swap pure desi ghee 1:1 with **unsalted butter** or neutral **coconut/sunflower oil**, "
-                "and full-cream dairy milk with **rich oat or almond milk** (simmer 3–4 min longer)."
-            )
-        elif any(k in q for k in ("long", "time", "minutes", "how fast")):
-            reply = f"Total cooking time is around **{recipe.total_time_min} minutes** across {len(recipe.steps)} steps."
         elif any(k in q for k in ("heat", "flame", "aanch", "gas", "high", "low")):
             st = next((s for s in recipe.steps if s.step_number == step_num), recipe.steps[0])
             answer_box["jump_sec"] = st.start_sec
