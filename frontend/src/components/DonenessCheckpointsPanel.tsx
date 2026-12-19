@@ -1,14 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Camera,
-  CheckCircle2,
-  Eye,
-  Flame,
-  Loader2,
-  PlayCircle,
-  Sparkles,
-  Upload,
-} from 'lucide-react';
+import { Camera, CheckCircle2, Flame, Loader2, PlayCircle, Upload } from 'lucide-react';
 import type { DonenessCheckpoint, PanCheckResponse } from '../types/recipe';
 import { checkMyPan, resolveMediaUrl } from '../api/client';
 import { formatShortTime } from '../utils/format';
@@ -51,7 +42,7 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
       });
       setResult(resp);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to check pan photo.');
+      setError(err instanceof Error ? err.message : 'Unable to check pan.');
     } finally {
       setLoading(false);
     }
@@ -60,31 +51,23 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
   const verdictLabel = (verdict: PanCheckResponse['verdict']) => {
     switch (verdict) {
       case 'READY_FOR_NEXT_STEP':
-        return { text: 'Ready for Next Step', badge: 'bg-cardamom/15 text-cardamom' };
+        return { text: 'Ready', badge: 'bg-cardamom/15 text-cardamom' };
       case 'ALMOST_READY':
         return { text: 'Almost There', badge: 'bg-ghee/25 text-amber-900' };
       case 'OVERCOOKED_RISK':
-        return { text: 'Lower Heat Now', badge: 'bg-red-100 text-red-800' };
+        return { text: 'Lower Heat', badge: 'bg-red-100 text-red-800' };
       default:
         return { text: 'Keep Cooking', badge: 'bg-stone-100 text-stone-700' };
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Checkpoint Picker + Focused Visual Guide */}
-      <section className="bg-white rounded-3xl border border-stone-200/80 shadow-sm p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-ink">
-              How Your Pan Should Look
-            </h2>
-            <p className="text-sm text-stone-500">
-              Compare your cooking stage visually before adding the next ingredient.
-            </p>
-          </div>
+    <div className="space-y-5">
+      <section className="bg-white rounded-3xl border border-stone-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-bold text-ink">{activeCp.title}</h2>
           {checkpoints.length > 1 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {checkpoints.map((cp, idx) => (
                 <button
                   key={cp.checkpoint_id}
@@ -93,107 +76,74 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
                     setSelectedCpId(cp.checkpoint_id);
                     setResult(null);
                   }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition border ${
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition border ${
                     activeCp.checkpoint_id === cp.checkpoint_id
                       ? 'bg-ink text-cream border-ink'
                       : 'bg-cream text-stone-700 border-stone-200 hover:border-saffron'
                   }`}
                 >
-                  Checkpoint {idx + 1}
+                  Stage {idx + 1}
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        {/* Focused Checkpoint Card */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          {/* Left 7 cols: Clean Start vs Target Photos */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
           <div className="lg:col-span-7 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl overflow-hidden border border-stone-200 bg-stone-50">
+            <div className="rounded-2xl overflow-hidden border border-stone-200">
               <img
                 src={resolveMediaUrl(activeCp.before_frame_url)}
-                alt="Stage start"
+                alt="Start"
                 className="w-full aspect-video object-cover"
               />
-              <div className="px-3 py-2 text-xs font-medium text-stone-600 bg-white border-t border-stone-100">
-                When you start
+              <div className="px-3 py-1.5 text-xs font-medium text-stone-600 bg-white">
+                Start
               </div>
             </div>
 
-            <div className="rounded-2xl overflow-hidden border-2 border-cardamom/60 bg-stone-50 relative">
+            <div className="rounded-2xl overflow-hidden border-2 border-cardamom/60 relative">
               <img
                 src={resolveMediaUrl(activeCp.target_frame_url)}
-                alt="Target look"
+                alt="Ready"
                 className="w-full aspect-video object-cover"
               />
               <button
                 type="button"
                 onClick={() => onSeekVideo(activeCp.target_sec)}
-                className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 hover:bg-terracotta text-white text-[11px] font-medium backdrop-blur-sm transition"
+                className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 hover:bg-terracotta text-white text-[11px] font-medium"
               >
                 <PlayCircle className="w-3 h-3" />
                 {formatShortTime(activeCp.target_sec)}
               </button>
-              <div className="px-3 py-2 text-xs font-semibold text-cardamom bg-emerald-50/70 border-t border-cardamom/20 flex items-center justify-between">
-                <span>Ready look</span>
-                <span
-                  className="w-3.5 h-3.5 rounded-full border border-black/15"
-                  style={{ backgroundColor: activeCp.target_hex }}
-                  title="Target color"
-                />
+              <div className="px-3 py-1.5 text-xs font-semibold text-cardamom bg-emerald-50/70">
+                Ready Look
               </div>
             </div>
           </div>
 
-          {/* Right 5 cols: Concise Checklist */}
-          <div className="lg:col-span-5 space-y-4">
-            <div>
-              <div className="text-xs font-semibold text-cardamom uppercase tracking-wider">
-                Step {activeCp.step_number} Goal
-              </div>
-              <h3 className="font-display text-xl font-bold text-ink mt-0.5">
-                {activeCp.title}
-              </h3>
-              <p className="text-sm italic text-stone-500 mt-1">“{activeCp.dadi_quote}”</p>
-            </div>
-
-            <ul className="space-y-2">
-              {activeCp.visual_markers.slice(0, 3).map((m, idx) => (
-                <li key={idx} className="flex items-start gap-2 text-sm text-stone-700">
-                  <CheckCircle2 className="w-4 h-4 text-cardamom shrink-0 mt-0.5" />
-                  <span>{m}</span>
-                </li>
-              ))}
-            </ul>
-
-            <div className="rounded-2xl bg-amber-50/80 border border-amber-200/70 px-3.5 py-2.5 text-xs text-amber-950">
-              <strong className="font-semibold">Tip:</strong> {activeCp.common_beginner_mistake}
-            </div>
-          </div>
+          <ul className="lg:col-span-5 space-y-2.5">
+            {activeCp.visual_markers.slice(0, 3).map((m, idx) => (
+              <li key={idx} className="flex items-start gap-2 text-sm text-stone-700">
+                <CheckCircle2 className="w-4 h-4 text-cardamom shrink-0 mt-0.5" />
+                <span>{m}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      {/* Interactive "Check My Pan" Verifier */}
-      <section className="rounded-3xl bg-charcoal text-cream p-5 sm:p-6 shadow-md">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ghee">
-              <Camera className="w-4 h-4" />
-              Live Pan Check
-            </div>
-            <h3 className="font-display text-xl font-bold">
-              Not sure if your pan is ready? Check it right now.
-            </h3>
-            <p className="text-sm text-stone-300">
-              Snap or upload your pan photo, or preview 3 live cooking stages below.
-            </p>
+      <section className="rounded-3xl bg-charcoal text-cream p-5 sm:p-6 shadow-md space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Camera className="w-5 h-5 text-ghee" />
+            <h3 className="font-display text-lg font-bold">Check Your Pan</h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-saffron hover:bg-terracotta text-white text-sm font-semibold transition">
-              <Upload className="w-4 h-4" />
-              Upload Pan Photo
+            <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-saffron hover:bg-terracotta text-white text-xs font-semibold transition">
+              <Upload className="w-3.5 h-3.5" />
+              Upload Photo
               <input
                 type="file"
                 accept="image/*"
@@ -209,47 +159,42 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
               type="button"
               disabled={loading}
               onClick={() => runPanCheck({ presetStage: 'early' })}
-              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium transition disabled:opacity-50"
+              className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium disabled:opacity-50"
             >
-              Try: Too Early
+              Too Early
             </button>
             <button
               type="button"
               disabled={loading}
               onClick={() => runPanCheck({ presetStage: 'almost' })}
-              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium transition disabled:opacity-50"
+              className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium disabled:opacity-50"
             >
-              Try: Almost Ready
+              Almost
             </button>
             <button
               type="button"
               disabled={loading}
               onClick={() => runPanCheck({ presetStage: 'target' })}
-              className="px-3.5 py-2 rounded-full bg-cardamom hover:bg-emerald-700 text-xs font-semibold transition inline-flex items-center gap-1 disabled:opacity-50"
+              className="px-3 py-2 rounded-full bg-cardamom hover:bg-emerald-700 text-xs font-semibold disabled:opacity-50"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              Try: Dadi Target
+              Target Look
             </button>
           </div>
         </div>
 
         {loading && (
-          <div className="mt-4 flex items-center gap-2 text-sm text-amber-200">
+          <div className="flex items-center gap-2 text-xs text-amber-200">
             <Loader2 className="w-4 h-4 animate-spin" />
-            Comparing color & sheen against Dadi’s target frame...
+            Checking pan...
           </div>
         )}
 
-        {error && (
-          <div className="mt-4 rounded-2xl bg-red-900/50 border border-red-500/40 p-3 text-sm text-red-200">
-            {error}
-          </div>
-        )}
+        {error && <div className="text-xs text-red-300">{error}</div>}
 
         {result && (
-          <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-5 bg-white text-ink rounded-2xl p-4 sm:p-5 items-center">
-            <div className="lg:col-span-6 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-white text-ink rounded-2xl p-4 items-center">
+            <div className="lg:col-span-6 space-y-2.5">
+              <div className="flex items-center justify-between">
                 <span
                   className={`text-xs font-semibold px-3 py-1 rounded-full ${
                     verdictLabel(result.verdict).badge
@@ -257,13 +202,10 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
                 >
                   {verdictLabel(result.verdict).text}
                 </span>
-                <span className="text-sm font-bold text-ink">
-                  {result.readiness_score}% Match
-                </span>
+                <span className="text-sm font-bold">{result.readiness_score}% Match</span>
               </div>
 
-              {/* Clean progress gauge */}
-              <div className="h-2.5 rounded-full bg-stone-200 overflow-hidden">
+              <div className="h-2 rounded-full bg-stone-200 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${
                     result.verdict === 'READY_FOR_NEXT_STEP'
@@ -276,30 +218,23 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
                 />
               </div>
 
-              <h4 className="font-display text-lg font-bold flex items-center gap-2">
+              <h4 className="font-display text-base font-bold flex items-center gap-1.5">
                 {result.verdict === 'READY_FOR_NEXT_STEP' ? (
-                  <CheckCircle2 className="w-5 h-5 text-cardamom shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-cardamom shrink-0" />
                 ) : (
-                  <Flame className="w-5 h-5 text-saffron shrink-0" />
+                  <Flame className="w-4 h-4 text-saffron shrink-0" />
                 )}
                 {result.headline}
               </h4>
-
-              <p className="text-sm text-stone-600 leading-relaxed">{result.coaching_tip}</p>
+              <p className="text-xs text-stone-600">{result.coaching_tip}</p>
             </div>
 
-            <div className="lg:col-span-6">
-              <div className="rounded-2xl overflow-hidden border border-stone-200">
-                <img
-                  src={resolveMediaUrl(result.comparison_overlay_url)}
-                  alt="Side by side pan comparison"
-                  className="w-full h-auto block"
-                />
-              </div>
-              <div className="mt-1.5 flex items-center gap-1.5 text-xs text-stone-500">
-                <Eye className="w-3.5 h-3.5 text-saffron" />
-                Visual side-by-side comparison with Dadi’s target frame
-              </div>
+            <div className="lg:col-span-6 rounded-xl overflow-hidden border border-stone-200">
+              <img
+                src={resolveMediaUrl(result.comparison_overlay_url)}
+                alt="Pan comparison"
+                className="w-full h-auto block"
+              />
             </div>
           </div>
         )}

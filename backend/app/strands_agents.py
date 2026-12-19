@@ -242,36 +242,41 @@ def _infer_ingredient_name(phrase: str, seg_text: str) -> str:
 def _format_beginner_step(
     idx: int, seg: TranscriptSegment, cues_in_seg: list[AndaazCue]
 ) -> tuple[str, str, str, str]:
-    """Turn raw Hinglish commentary into a clear step title, instruction, heat, and tip."""
+    """Generate concise, human-friendly cooking steps without raw code/hex jargon."""
     low = seg.text.lower()
-    instruction = seg.text
-    for cue in cues_in_seg:
-        pattern = re.compile(re.escape(cue.spoken_phrase), re.I)
-        instruction = pattern.sub(
-            f"{cue.decoded_measurement} ({cue.spoken_phrase})", instruction, count=1
-        )
+    qty_items = [
+        f"{c.decoded_measurement}" for c in cues_in_seg if c.cue_type == "quantity_gesture"
+    ]
+    qty_phrase = " and ".join(qty_items) if qty_items else "ingredients"
 
-    if any(k in low for k in ("garam", "ghee", "oil", "tel", "pehle", "tadka")):
-        title = "Warm Base & Aromatics"
+    if any(k in low for k in ("garam", "ghee", "oil", "tel", "pehle", "tadka")) and not any(
+        k in low for k in ("doodh", "milk", "paani", "serve", "akhir", "aakhir")
+    ):
+        title = "Warm Base & Sauté"
         heat = "Medium-Low"
-        tip = "Warm gently without smoking so spices bloom cleanly."
-    elif any(k in low for k in ("ghee na chhode", "bhuno", "sunhera", "roast", "caramel")):
-        title = "Sauté Until Visual Doneness"
-        heat = "Medium"
-        tip = "Watch the color deepen and wait for subtle oil/ghee sheen along the edges."
-    elif any(k in low for k in ("doodh", "milk", "paani", "water", "ubal", "gaadha", "simmer")):
+        inst = f"Heat {qty_phrase} gently, then sauté until aromatic and glossy."
+        tip = "Keep flame gentle so nothing scorches."
+    elif any(k in low for k in ("doodh", "milk", "paani", "water", "ubal", "gaadha", "simmer", "katori")):
         title = "Simmer & Reduce"
         heat = "Medium-Low"
-        tip = "Stir occasionally along the bottom so milk or thick base does not catch."
-    elif any(k in low for k in ("serve", "aakhir", "garnish", "elaichi", "dhaniya", "badam")):
+        inst = f"Add {qty_phrase} and simmer gently until thickened and creamy."
+        tip = "Stir along the bottom every few minutes."
+    elif any(k in low for k in ("serve", "akhir", "aakhir", "garnish", "elaichi", "dhaniya", "badam", "mutthi")):
         title = "Finish & Garnish"
         heat = "Low"
-        tip = "Add delicate aromatics and garnishes at the very end on Low heat."
+        inst = f"Fold in {qty_phrase} on low heat and serve warm."
+        tip = "Add aromatics at the end for best flavor."
+    elif any(k in low for k in ("ghee na chhode", "bhuno", "sunhera", "roast", "caramel", "deep red")):
+        title = "Roast Until Glossy"
+        heat = "Medium"
+        inst = "Sauté steadily until moisture evaporates and glossy sheen forms."
+        tip = "Wait for subtle shine along the pan edges."
     else:
-        title = f"Cooking Stage {idx}"
+        title = f"Cook Stage {idx}"
         heat = "Medium-Low"
-        tip = "Keep heat steady and match the pan look in Check My Pan."
-    return title, instruction, heat, tip
+        inst = f"Add {qty_phrase} and cook steadily until evenly blended."
+        tip = "Keep heat gentle and stir occasionally."
+    return title, inst, heat, tip
 
 
 def _calibrate_quantity_cue(
@@ -403,23 +408,22 @@ def _calibrate_quantity_cue(
 
 
 def _calibrate_doneness_cue(phrase: str, gesture_class: str, cv: CVMetrics) -> tuple[str, float, str]:
-    gloss_diff = round(cv.gloss_index_target - cv.gloss_index_before, 1)
     if gesture_class == "ghee_separation_sheen" or "ghee" in phrase.lower() or "tel" in phrase.lower():
         return (
-            f"Sauté 6–8 min on Medium-Low until mixture deepens ({cv.hex_target}) & ghee/oil sheen rises (+{max(4.0, gloss_diff):.1f} gloss)",
+            "Roast 6–8 min until rich color & glossy ghee sheen",
             0.93,
-            f"CV confirmed specular pan sheen rose from {cv.gloss_index_before:.1f} to {cv.gloss_index_target:.1f} while hue shifted from {cv.hex_before} to {cv.hex_target}.",
+            "Surface sheen increases visibly as moisture cooks off.",
         )
     if gesture_class == "simmer_reduction" or any(k in phrase.lower() for k in ("gaadha", "doodh", "sukh", "reduc", "thicken", "ubal")):
         return (
-            f"Simmer until liquid reduces and texture turns glossy & cohesive ({cv.hex_target})",
+            "Simmer until thick, glossy & holds a spoon trail",
             0.90,
-            f"Texture variance shifted ({cv.texture_energy_delta:+.1f}) as moisture reduced into glossy body ({cv.hex_target}).",
+            "Liquid reduces cleanly into a rich, cohesive texture.",
         )
     return (
-        f"Sauté gently on Medium-Low until color deepens from {cv.hex_before} to {cv.hex_target} (gloss {cv.gloss_index_target:.1f})",
+        "Sauté gently until warm golden-crimson",
         0.89,
-        f"Color transformation tracked from HSV {cv.hsv_before} to {cv.hsv_target}.",
+        "Color deepens steadily without scorching.",
     )
 
 
@@ -748,16 +752,13 @@ def run_strands_coach_qa(
             answer_box["cue_id"] = matched_cue.cue_id
             answer_box["jump_sec"] = matched_cue.gesture_peak_sec
             reply = (
-                f"When {recipe.narrator} says \"{matched_cue.spoken_phrase}\" at {matched_cue.speech_start_sec:.1f}s, "
-                f"her actual hand gesture peaks at {matched_cue.gesture_peak_sec:.1f}s — that equals **{matched_cue.decoded_measurement}** "
-                f"({matched_cue.reasoning})"
+                f'"{matched_cue.spoken_phrase}" means **{matched_cue.decoded_measurement}**.'
             )
         elif matched_cp:
             answer_box["jump_sec"] = matched_cp.target_sec
             reply = (
-                f"For **{matched_cp.title}**, wait until you see: {matched_cp.sensory_cues.get('sight', '')}. "
-                f"Look for color {matched_cp.target_hex} and gloss index ~{matched_cp.target_gloss_index:.0f}. "
-                f"Watch out: {matched_cp.common_beginner_mistake} You can snap a photo in 'Check My Pan' to verify!"
+                f"For **{matched_cp.title}**, look for: {matched_cp.sensory_cues.get('sight', 'rich glossy texture')}. "
+                f"{matched_cp.common_beginner_mistake}"
             )
         elif any(k in q for k in ("heat", "flame", "aanch", "gas", "high", "low")):
             st = next((s for s in recipe.steps if s.step_number == step_num), recipe.steps[0])

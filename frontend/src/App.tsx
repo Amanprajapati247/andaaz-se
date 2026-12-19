@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Camera,
-  ChefHat,
   Clock,
   Cloud,
   Flame,
@@ -54,7 +53,7 @@ export function App() {
         setLoading(true);
         await refreshLibraryAndSelect('dadi-gajar-halwa');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to reach Andaaz Se backend.');
+        setError(err instanceof Error ? err.message : 'Unable to connect to server.');
       } finally {
         setLoading(false);
       }
@@ -71,7 +70,7 @@ export function App() {
       const list = await listRecipes();
       setRecipes(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load sample recipe.');
+      setError(err instanceof Error ? err.message : 'Failed to load recipe.');
     } finally {
       setSwitchingSample(null);
     }
@@ -85,24 +84,19 @@ export function App() {
 
   return (
     <div className="min-h-screen paper-grid flex flex-col">
-      {/* Clean Minimal Top Bar */}
+      {/* Ultra-Clean Top Bar */}
       <header className="sticky top-0 z-30 bg-cream/90 backdrop-blur-md border-b border-stone-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-terracotta to-saffron text-white flex items-center justify-center shadow-sm shrink-0">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-terracotta to-saffron text-white flex items-center justify-center shadow-sm">
               <Flame className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
-              <span className="font-display text-xl font-bold tracking-tight text-ink">
-                Andaaz Se
-              </span>
-              <p className="text-xs text-stone-500 hidden sm:block truncate">
-                Dadi’s kitchen wisdom, decoded for your pan
-              </p>
-            </div>
+            <span className="font-display text-xl font-bold tracking-tight text-ink">
+              Andaaz Se
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('aws')}
@@ -113,7 +107,7 @@ export function App() {
               }`}
             >
               <Cloud className="w-3.5 h-3.5 text-saffron" />
-              Powered by AWS
+              AWS
             </button>
             <button
               type="button"
@@ -127,87 +121,76 @@ export function App() {
         </div>
       </header>
 
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6">
-        {/* Clean Recipe Switcher Pills */}
-        <section className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              disabled={switchingSample !== null}
-              onClick={() => handleLoadSample('dadi-gajar-halwa')}
-              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition border ${
-                activeRecipe?.recipe_id === 'dadi-gajar-halwa'
-                  ? 'bg-terracotta text-white border-terracotta shadow-sm'
-                  : 'bg-white text-ink border-stone-200 hover:border-saffron'
-              }`}
-            >
-              {switchingSample === 'dadi-gajar-halwa' ? 'Loading...' : "Dadi's Gajar ka Halwa"}
-            </button>
+      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+        {/* Dish Pills */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            disabled={switchingSample !== null}
+            onClick={() => handleLoadSample('dadi-gajar-halwa')}
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition border ${
+              activeRecipe?.recipe_id === 'dadi-gajar-halwa'
+                ? 'bg-terracotta text-white border-terracotta shadow-sm'
+                : 'bg-white text-ink border-stone-200 hover:border-saffron'
+            }`}
+          >
+            {switchingSample === 'dadi-gajar-halwa' ? 'Loading...' : "Dadi's Gajar ka Halwa"}
+          </button>
 
-            <button
-              type="button"
-              disabled={switchingSample !== null}
-              onClick={() => handleLoadSample('chacha-dal-tadka')}
-              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition border ${
-                activeRecipe?.recipe_id === 'chacha-dal-tadka'
-                  ? 'bg-terracotta text-white border-terracotta shadow-sm'
-                  : 'bg-white text-ink border-stone-200 hover:border-saffron'
-              }`}
-            >
-              {switchingSample === 'chacha-dal-tadka' ? 'Loading...' : "Chacha's Dal Tadka"}
-            </button>
+          <button
+            type="button"
+            disabled={switchingSample !== null}
+            onClick={() => handleLoadSample('chacha-dal-tadka')}
+            className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition border ${
+              activeRecipe?.recipe_id === 'chacha-dal-tadka'
+                ? 'bg-terracotta text-white border-terracotta shadow-sm'
+                : 'bg-white text-ink border-stone-200 hover:border-saffron'
+            }`}
+          >
+            {switchingSample === 'chacha-dal-tadka' ? 'Loading...' : "Chacha's Dal Tadka"}
+          </button>
 
-            {recipes
-              .filter(
-                (r) => r.recipe_id !== 'dadi-gajar-halwa' && r.recipe_id !== 'chacha-dal-tadka'
-              )
-              .map((r) => (
-                <button
-                  key={r.recipe_id}
-                  type="button"
-                  onClick={() => loadRecipeDetail(r.recipe_id)}
-                  className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition border ${
-                    activeRecipe?.recipe_id === r.recipe_id
-                      ? 'bg-terracotta text-white border-terracotta shadow-sm'
-                      : 'bg-white text-ink border-stone-200 hover:border-saffron'
-                  }`}
-                >
-                  {r.title}
-                </button>
-              ))}
-          </div>
+          {recipes
+            .filter((r) => r.recipe_id !== 'dadi-gajar-halwa' && r.recipe_id !== 'chacha-dal-tadka')
+            .map((r) => (
+              <button
+                key={r.recipe_id}
+                type="button"
+                onClick={() => loadRecipeDetail(r.recipe_id)}
+                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition border ${
+                  activeRecipe?.recipe_id === r.recipe_id
+                    ? 'bg-terracotta text-white border-terracotta shadow-sm'
+                    : 'bg-white text-ink border-stone-200 hover:border-saffron'
+                }`}
+              >
+                {r.title}
+              </button>
+            ))}
 
-          {switchingSample && (
-            <div className="flex items-center gap-2 text-xs font-medium text-terracotta">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Preparing recipe...
-            </div>
-          )}
-        </section>
+          {switchingSample && <Loader2 className="w-4 h-4 text-terracotta animate-spin ml-1" />}
+        </div>
 
         {error && (
-          <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-sm text-red-800">
+          <div className="rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
             {error}
           </div>
         )}
 
         {loading && !activeRecipe ? (
-          <div className="bg-white rounded-3xl border border-stone-200 p-12 flex flex-col items-center justify-center gap-3 text-center">
-            <Loader2 className="w-8 h-8 text-saffron animate-spin" />
-            <div className="font-display text-xl font-bold text-ink">
-              Loading Dadi’s Kitchen...
-            </div>
-            <p className="text-sm text-stone-500 max-w-md">
-              Preparing interactive video cues and visual checkpoints.
-            </p>
+          <div className="bg-white rounded-3xl border border-stone-200 p-14 flex flex-col items-center justify-center gap-3">
+            <Loader2 className="w-7 h-7 text-saffron animate-spin" />
+            <div className="font-display text-lg font-bold text-ink">Loading recipe...</div>
           </div>
         ) : (
           activeRecipe && (
             <>
-              {/* Clean Editorial Recipe Banner */}
-              <section className="rounded-3xl bg-white border border-stone-200/80 shadow-sm p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-3 flex-wrap text-xs text-stone-500">
+              {/* Clean Compact Recipe Header */}
+              <section className="rounded-3xl bg-white border border-stone-200/80 shadow-sm p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+                    {activeRecipe.title}
+                  </h1>
+                  <div className="flex items-center gap-3 text-xs text-stone-500">
                     <span className="font-semibold text-terracotta">{activeRecipe.narrator}</span>
                     <span>•</span>
                     <span className="inline-flex items-center gap-1">
@@ -215,13 +198,9 @@ export function App() {
                     </span>
                     <span>•</span>
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" /> ~{activeRecipe.total_time_min} min
+                      <Clock className="w-3.5 h-3.5" /> {activeRecipe.total_time_min} min
                     </span>
                   </div>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-                    {activeRecipe.title}
-                  </h1>
-                  <p className="text-sm text-stone-600 max-w-2xl">{activeRecipe.subtitle}</p>
                 </div>
 
                 <div className="flex items-center gap-2.5 shrink-0">
@@ -237,18 +216,18 @@ export function App() {
                     onClick={() => setActiveTab('doneness')}
                     className="px-4 py-2.5 rounded-full bg-parchment hover:bg-amber-100 text-ink text-sm font-semibold transition"
                   >
-                    Check My Pan
+                    Check Pan
                   </button>
                 </div>
               </section>
 
-              {/* Clean Segmented Navigation */}
+              {/* Clean Segmented Tabs */}
               <nav className="inline-flex flex-wrap items-center gap-1.5 bg-white/90 p-1.5 rounded-2xl border border-stone-200/80 shadow-sm">
                 {[
                   { id: 'decoder' as TabId, label: 'Watch & Decode', icon: Video },
-                  { id: 'doneness' as TabId, label: 'Check My Pan', icon: Camera },
+                  { id: 'doneness' as TabId, label: 'Check Pan', icon: Camera },
                   { id: 'cook' as TabId, label: 'Cook Mode', icon: Utensils },
-                  { id: 'aws' as TabId, label: 'AWS Pipeline', icon: Cloud },
+                  { id: 'aws' as TabId, label: 'AWS', icon: Cloud },
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
@@ -270,7 +249,6 @@ export function App() {
                 })}
               </nav>
 
-              {/* Active Workspace */}
               {activeTab === 'decoder' && (
                 <div className="space-y-6">
                   <VideoStudio
@@ -311,24 +289,6 @@ export function App() {
           )
         )}
       </main>
-
-      <footer className="border-t border-stone-200/80 bg-white/60 mt-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-stone-500">
-          <div className="flex items-center gap-2">
-            <ChefHat className="w-4 h-4 text-terracotta" />
-            <span>
-              <strong>Andaaz Se</strong> — Every family recipe, decoded with precision
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('aws')}
-            className="text-stone-500 hover:text-terracotta transition"
-          >
-            Powered by AWS Strands Agents, S3, Transcribe & DynamoDB
-          </button>
-        </div>
-      </footer>
 
       <UploadModal
         open={uploadOpen}

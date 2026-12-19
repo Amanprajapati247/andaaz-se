@@ -275,13 +275,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
 
           <div>
             <label className="block text-xs font-medium text-stone-600 mb-1">
-              Spoken Commentary (Optional — auto-transcribed if left blank)
+              Commentary (Optional)
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={transcriptText}
               onChange={(e) => setTranscriptText(e.target.value)}
-              placeholder="Leave blank to auto-transcribe the video's spoken audio, or paste commentary like: Pehle thoda sa ghee daalo, jab tak gajar ghee na chhode bhuno..."
+              placeholder="Leave blank to auto-transcribe audio..."
               className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
             />
           </div>

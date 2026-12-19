@@ -395,17 +395,17 @@ def run_pan_check(
 
     verdict = metrics["verdict"]
     if verdict == "READY_FOR_NEXT_STEP":
-        headline = "Ready! Your pan matches Dadi's target sheen."
-        tip = f"Color ({metrics['user_hex']}) and gloss ({metrics['user_gloss_index']:.1f}) align with Dadi's checkpoint. Proceed to the next step now!"
+        headline = "Ready for the next step."
+        tip = "Color and sheen match the target stage. Go ahead and add the next ingredient."
     elif verdict == "ALMOST_READY":
-        headline = "Almost there — give it 2–3 more minutes!"
-        tip = f"Your pan gloss is {metrics['user_gloss_index']:.1f} vs Dadi's target {cp.target_gloss_index:.1f}. Keep stirring gently on Medium-Low until fat beads along the edges."
+        headline = "Almost there — 2 to 3 more minutes."
+        tip = "Stir gently on medium-low until the mixture looks slightly deeper and glossier."
     elif verdict == "OVERCOOKED_RISK":
-        headline = "Lower heat immediately — browning fast!"
-        tip = "Pan looks darker than Dadi's target swatch. Reduce to Low flame, stir vigorously, and move promptly to the next ingredient."
+        headline = "Lower heat right away."
+        tip = "The pan is browning quickly. Turn to low, stir well, and proceed immediately."
     else:
-        headline = "Too early — keep cooking off the raw moisture."
-        tip = f"Color delta is Δ{metrics['color_distance_delta']:.1f} and gloss is still {metrics['user_gloss_index']:.1f} (target {cp.target_gloss_index:.1f}). Wait for steam to subside before moving forward."
+        headline = "Keep cooking a bit longer."
+        tip = "Cook off the extra moisture until you see a gentle glossy sheen."
 
     trace = StrandsTraceEvent(
         agent_name="VisualDonenessAgent",
