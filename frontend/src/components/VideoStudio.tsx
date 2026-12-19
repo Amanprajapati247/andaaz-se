@@ -101,7 +101,10 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
             <div className="absolute top-3 right-3 w-56 sm:w-64 rounded-xl overflow-hidden border-2 border-saffron shadow-xl bg-charcoal/95">
               <div className="px-2.5 py-1 text-[11px] font-mono text-amber-200 flex items-center justify-between bg-black/60">
                 <span>CV PEAK @ {formatTimestamp(activeCue.gesture_peak_sec)}</span>
-                <span className="text-saffron">+{activeCue.alignment_offset_sec.toFixed(1)}s</span>
+                <span className="text-saffron">
+                  {activeCue.alignment_offset_sec >= 0 ? '+' : ''}
+                  {activeCue.alignment_offset_sec.toFixed(1)}s
+                </span>
               </div>
               <img
                 src={resolveMediaUrl(activeCue.keyframe_annotated_url)}

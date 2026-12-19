@@ -368,7 +368,17 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
                     : 'bg-white border border-stone-200 text-ink rounded-bl-sm shadow-sm'
                 }`}
               >
-                <p>{msg.text}</p>
+                <p>
+                  {msg.text.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+                    part.startsWith('**') && part.endsWith('**') ? (
+                      <strong key={idx} className="font-semibold">
+                        {part.slice(2, -2)}
+                      </strong>
+                    ) : (
+                      <React.Fragment key={idx}>{part}</React.Fragment>
+                    )
+                  )}
+                </p>
                 {msg.jumpSec !== undefined && msg.jumpSec !== null && (
                   <button
                     type="button"

@@ -253,26 +253,26 @@ export function App() {
               </section>
 
               {/* Studio Navigation Tabs */}
-              <nav className="flex items-center gap-2 overflow-x-auto pb-1">
+              <nav className="grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-2">
                 {[
                   {
                     id: 'decoder' as TabId,
-                    label: 'Video & Andaaz Decoder',
+                    label: 'Video & Cue Decoder',
                     icon: Video,
                   },
                   {
                     id: 'doneness' as TabId,
-                    label: 'Visual Doneness & Check My Pan',
+                    label: 'Doneness & Check My Pan',
                     icon: Camera,
                   },
                   {
                     id: 'cook' as TabId,
-                    label: 'Cook-Along & Voice Copilot',
+                    label: 'Cook-Along & Copilot',
                     icon: Utensils,
                   },
                   {
                     id: 'aws' as TabId,
-                    label: 'AWS Strands & Cloud Trace',
+                    label: 'AWS Strands & Cloud',
                     icon: Cloud,
                   },
                 ].map((tab) => {
@@ -283,14 +283,14 @@ export function App() {
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition border ${
+                      className={`inline-flex items-center justify-center lg:justify-start gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition border ${
                         active
                           ? 'bg-ink text-cream border-ink shadow-sm'
                           : 'bg-white text-stone-700 border-stone-200 hover:border-saffron hover:text-ink'
                       }`}
                     >
-                      <Icon className={`w-4 h-4 ${active ? 'text-ghee' : 'text-saffron'}`} />
-                      {tab.label}
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-ghee' : 'text-saffron'}`} />
+                      <span className="truncate">{tab.label}</span>
                     </button>
                   );
                 })}

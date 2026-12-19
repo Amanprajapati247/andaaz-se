@@ -290,13 +290,13 @@ def extract_cue_window_evidence(
     if not samples:
         raise ValueError("No video frames sampled")
 
-    win_start = max(0.0, speech_start - 1.5)
-    win_end = min(analysis.duration_sec, speech_end + 3.5)
+    win_start = max(0.0, speech_start - 0.3 if cue_type == "quantity_gesture" else speech_start - 1.0)
+    win_end = min(analysis.duration_sec, speech_end + 2.6)
     window = [s for s in samples if win_start <= s.timestamp_sec <= win_end]
     if not window:
         window = [_find_nearest_snapshot(samples, (speech_start + speech_end) / 2.0)]
 
-    before_snap = _find_nearest_snapshot(samples, max(0.0, speech_start - 1.2))
+    before_snap = _find_nearest_snapshot(samples, max(0.0, speech_start - 0.6))
 
     if cue_type == "visual_doneness":
         # Score by combined gloss jump + hue/saturation shift + texture change

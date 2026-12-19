@@ -113,7 +113,7 @@ Resources:
       Handler: app.lambda_handlers.check_my_pan_handler
       Description: Compares a user's live kitchen pan photo against Dadi's target visual doneness frame via Strands VisualDonenessAgent.
       Policies:
-        - S3ReadPolicy:
+        - S3CrudPolicy:
             BucketName: !Ref MediaBucket
         - DynamoDBReadPolicy:
             TableName: !Ref RecipesTable

@@ -192,6 +192,18 @@ def resolve_strands_model() -> tuple[Model, str]:
     )
 
 
+def _local_ingredient_context(phrase: str, full_segment_text: str) -> str:
+    """Extract only the phrase + up to 4 words immediately following it to avoid cross-cue bleed."""
+    low_seg = full_segment_text.lower()
+    low_phrase = phrase.lower()
+    idx = low_seg.find(low_phrase)
+    if idx == -1:
+        return low_phrase
+    tail = low_seg[idx + len(low_phrase) :].strip()
+    next_words = " ".join(tail.split()[:4])
+    return f"{low_phrase} {next_words}".strip()
+
+
 def _calibrate_quantity_cue(
     phrase: str,
     full_segment_text: str,
@@ -199,20 +211,20 @@ def _calibrate_quantity_cue(
     cv: CVMetrics,
 ) -> tuple[str, str, float, str]:
     """Translate CV motion duration + active area + Hinglish context into exact measurements."""
-    low = f"{phrase} {full_segment_text}".lower()
+    low = _local_ingredient_context(phrase, full_segment_text)
 
     if any(k in low for k in ("elaichi", "cardamom", "jaiphal", "kesar", "saffron")):
-        if gesture_class == "pinch_sprinkle" or cv.pour_duration_sec <= 1.6:
+        if gesture_class == "pinch_sprinkle" or cv.pour_duration_sec <= 1.8:
             return (
                 "1/4 tsp (1.2 g) freshly crushed green cardamom",
                 "1/4 tsp",
-                0.91,
+                0.92,
                 f"Pinch gesture lasted {cv.pour_duration_sec:.1f}s over {cv.active_area_pct:.1f}% pan area, matching a 2-finger pinch sprinkle (~1.2 g).",
             )
         return (
             "1/2 tsp (2.4 g) cardamom powder",
             "1/2 tsp",
-            0.86,
+            0.87,
             f"Sustained sprinkle over {cv.pour_duration_sec:.1f}s indicates ~1/2 tsp.",
         )
 
@@ -223,18 +235,18 @@ def _calibrate_quantity_cue(
             return (
                 f"{tbsp} tbsp ({ml} ml) pure desi ghee",
                 f"{tbsp} tbsp",
-                0.89,
+                0.90,
                 f"Ladle pour spanned {cv.pour_duration_sec:.1f}s with {cv.motion_flux_peak:.1f}% motion flux and +{max(0.0, cv.gloss_index_target - cv.gloss_index_before):.1f} pan sheen increase.",
             )
         return (
             "2 tbsp (30 ml) desi ghee",
             "2 tbsp",
-            0.85,
+            0.86,
             f"Small pour duration ({cv.pour_duration_sec:.1f}s) + specular gloss rise confirms ~2 tbsp ghee.",
         )
 
     if any(k in low for k in ("doodh", "milk")):
-        cups = 2 if cv.pour_duration_sec >= 2.5 or cv.active_area_pct >= 18 else 1
+        cups = 2 if cv.pour_duration_sec >= 2.0 or cv.active_area_pct >= 14 else 1
         ml = cups * 240
         return (
             f"{cups} cups ({ml} ml) full-cream milk",
@@ -245,7 +257,7 @@ def _calibrate_quantity_cue(
 
     if any(k in low for k in ("cheeni", "sugar", "gud", "jaggery")):
         return (
-            "1/2 cup (100 g) sugar (adjust ±15 g for sweet winter carrots)",
+            "1/2 cup (100 g) sugar (adjust ±15 g for winter sweetness)",
             "1/2 cup",
             0.88,
             f"Bowl tip spanned {cv.pour_duration_sec:.1f}s across {cv.active_area_pct:.1f}% pan area.",
@@ -259,26 +271,42 @@ def _calibrate_quantity_cue(
             f"Hand crumble gesture lasted {cv.pour_duration_sec:.1f}s with clustered mid-pan motion ({cv.active_area_pct:.1f}%).",
         )
 
-    if any(k in low for k in ("badam", "kaju", "pista", "dry fruit", "nuts", "garnish", "dhaniya", "coriander")):
+    if any(k in low for k in ("dhaniya", "coriander", "pudina", "mint")):
+        return (
+            "1/4 cup (20 g) finely chopped fresh coriander",
+            "1/4 cup",
+            0.90,
+            f"Herb scatter spanned {cv.pour_duration_sec:.1f}s across {cv.active_area_pct:.1f}% pan surface.",
+        )
+
+    if any(k in low for k in ("badam", "kaju", "pista", "dry fruit", "nuts", "garnish")):
         return (
             "3 tbsp (30 g) chopped roasted almonds & cashews",
             "3 tbsp",
-            0.89,
+            0.90,
             f"Handful scatter lasted {cv.pour_duration_sec:.1f}s across pan surface.",
         )
 
-    if any(k in low for k in ("namak", "salt", "mirch", "haldi", "jeera", "hing", "tadka")):
-        if gesture_class == "pinch_sprinkle":
+    if any(k in low for k in ("kashmiri", "mirch", "chili", "adrak", "ginger")):
+        return (
+            "1/2 tsp (1.5 g) Kashmiri red chili / ginger bloom",
+            "1/2 tsp",
+            0.88,
+            f"Pinch/spoon bloom spanned {cv.pour_duration_sec:.1f}s over {cv.active_area_pct:.1f}% pan area.",
+        )
+
+    if any(k in low for k in ("namak", "salt", "haldi", "jeera", "hing", "tadka")):
+        if gesture_class == "pinch_sprinkle" or "chutki" in low:
             return (
-                "1/2 tsp (2.5 g) spice / seasoning",
-                "1/2 tsp",
-                0.86,
+                "1/8 tsp (0.6 g) hing + 1 tsp (4 g) cumin seeds",
+                "1/8 tsp + 1 tsp",
+                0.89,
                 f"Focused pinch motion ({cv.pour_duration_sec:.1f}s, {cv.active_area_pct:.1f}% ROI).",
             )
         return (
-            "1 tsp (5 g) spice blend",
+            "1 tsp (5 g) seasoning",
             "1 tsp",
-            0.84,
+            0.86,
             f"Spoon sprinkle lasted {cv.pour_duration_sec:.1f}s.",
         )
 
@@ -306,21 +334,21 @@ def _calibrate_quantity_cue(
 
 def _calibrate_doneness_cue(phrase: str, gesture_class: str, cv: CVMetrics) -> tuple[str, float, str]:
     gloss_diff = round(cv.gloss_index_target - cv.gloss_index_before, 1)
-    if gesture_class == "ghee_separation_sheen" or "ghee" in phrase.lower():
+    if gesture_class == "ghee_separation_sheen" or "ghee" in phrase.lower() or "tel" in phrase.lower():
         return (
-            f"Sauté 6–8 min on Medium-Low until carrots turn deep crimson-amber ({cv.hex_target}) & ghee sheen rises (+{max(4.0, gloss_diff):.1f} gloss)",
+            f"Sauté 6–8 min on Medium-Low until mixture deepens ({cv.hex_target}) & ghee/oil sheen rises (+{max(4.0, gloss_diff):.1f} gloss)",
             0.93,
             f"CV confirmed specular pan sheen rose from {cv.gloss_index_before:.1f} to {cv.gloss_index_target:.1f} while hue shifted from {cv.hex_before} to {cv.hex_target}.",
         )
-    if gesture_class == "simmer_reduction" or any(k in phrase.lower() for k in ("gaadha", "doodh", "sukh", "reduc", "thicken")):
+    if gesture_class == "simmer_reduction" or any(k in phrase.lower() for k in ("gaadha", "doodh", "sukh", "reduc", "thicken", "ubal")):
         return (
-            f"Simmer 12–15 min stirring every 2 min until liquid reduces ~60% & texture holds spoon trail ({cv.hex_target})",
+            f"Simmer until liquid reduces and texture turns glossy & cohesive ({cv.hex_target})",
             0.90,
-            f"Texture variance shifted ({cv.texture_energy_delta:+.1f}) as moisture evaporated into glossy solids ({cv.hex_target}).",
+            f"Texture variance shifted ({cv.texture_energy_delta:+.1f}) as moisture reduced into glossy body ({cv.hex_target}).",
         )
     return (
-        f"Roast gently until color deepens from {cv.hex_before} to {cv.hex_target} and edges glisten (gloss {cv.gloss_index_target:.1f})",
-        0.88,
+        f"Sauté gently on Medium-Low until color deepens from {cv.hex_before} to {cv.hex_target} (gloss {cv.gloss_index_target:.1f})",
+        0.89,
         f"Color transformation tracked from HSV {cv.hsv_before} to {cv.hsv_target}.",
     )
 
