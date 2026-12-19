@@ -50,19 +50,17 @@ Every winter, students living away from home ask their parents or grandparents f
 Record your screen at `1080p` (`http://localhost:5173`) with clear voiceover:
 
 - **0:00 – 0:25 | The Hook & Problem**
-  - Show the **Andaaz Se** header and **Dadi's Winter Gajar ka Halwa** loaded in the studio.
-  - *"Every winter we record Dadi making gajar ka halwa, and all she says is 'thoda sa elaichi' and 'jab tak ghee na chhode'. A microphone can't capture a pinch gesture — and her hands move a second after she speaks."*
-- **0:25 – 1:05 | Synchronized Video & Andaaz Gesture Decoder (The "Hard Part")**
-  - Play the video briefly, then click the `"thoda sa"` highlight in the **Amazon Transcribe Hinglish Feed** (or the Saffron diamond pin on the timeline).
-  - Point out how the video jumps to Dadi's exact pinch peak (`+1.2s` offset from speech!), toggle **Inspect CV ROI**, and scroll down to the **3-Frame Visual Evidence Strip** (`Before` → `Peak` → `CV ROI Mask` with motion flux, pour span, and `1/4 tsp / 1.2 g` calibration).
+  - Show the clean **Andaaz Se** header and **Dadi's Winter Gajar ka Halwa** loaded in **Watch & Decode**.
+  - *"Every winter we record Dadi making gajar ka halwa, and all she says is 'thoda sa elaichi' and 'jab tak ghee na chhode'. A microphone can't capture a pinch gesture — and her hands move right after she speaks."*
+- **0:25 – 1:05 | Interactive Video & Cue Spotlight (The "Hard Part")**
+  - Click `"thoda sa"` in the **What Dadi Says** feed (or the dot on the timeline) to jump directly to her pinch gesture.
+  - Toggle **Show Hand Focus** on the video, then click through the **Cue Spotlight** pills and flip between `Before` → `Exact Gesture` → `AI Motion View`.
 - **1:05 – 1:45 | Visual Doneness & Live "Check My Pan" Verifier**
-  - Switch to the **Visual Doneness & Check My Pan** tab.
-  - Show Checkpoint 1 (*"Before the Milk Goes In"* — target crimson-amber swatch & gloss index).
-  - Click **Test: Too Early** → show `TOO_EARLY / ALMOST_READY` coaching tip and side-by-side comparison.
-  - Then click **Test: Dadi Target** (or upload your own pan photo!) → show `READY_FOR_NEXT_STEP` (`99%` readiness!).
-- **1:45 – 2:10 | Cook-Along, Voice Copilot & Custom Upload**
-  - Click **Cook-Along & Voice Copilot**, start the step timer, and click *"How much cardamom is thoda sa?"* to watch `FirstTimerCoachAgent` answer and jump to the gesture.
-  - Open **Decode Video / Record** briefly to show real `.mp4`/webcam upload support (or switch to **Chacha's Dal Tadka**!).
+  - Switch to the **Check My Pan** tab.
+  - Show *When you start* vs *Ready look* for *"Before the Milk Goes In"*.
+  - Click **Try: Too Early** → show `Keep Cooking` guidance, then click **Try: Dadi Target** (or upload a photo!) → show `Ready for Next Step` (`99% Match`).
+- **1:45 – 2:10 | Interactive Cook Mode & Kitchen Copilot**
+  - Switch to **Cook Mode**, tick off ingredients, start the step countdown timer, click `Next Step`, and ask *"How much cardamom is thoda sa?"* in **Kitchen Copilot**.
+  - Briefly open **Upload Video** to show file upload + live webcam recording.
 - **2:10 – 2:40 | Proof of AWS Integration (Critical for Judges!)**
-  - Switch to the **AWS Strands & Cloud Trace** tab.
-  - Show live **AWS Strands Multi-Agent Tool Execution Trace** (`CueAlignmentAgent`, `VisualDonenessAgent`, `FirstTimerCoachAgent`), real **Amazon S3 objects** (`s3://andaaz-se-media/...`), **Amazon Transcribe word-level JSON**, **DynamoDB item preview**, and `infra/template.yaml` AWS SAM manifest!
+  - Switch to the **AWS Pipeline** tab showing the 4-stage flow (`Amazon S3` → `Amazon Transcribe` → `AWS Strands Agents` → `Amazon DynamoDB`), then click **Inspect Technical Logs & JSON** to reveal the real executed Strands `@tool` traces, S3 objects, Transcribe JSON, and DynamoDB record!
