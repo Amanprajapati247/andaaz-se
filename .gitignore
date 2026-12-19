@@ -23,3 +23,6 @@ backend/storage/
 # AWS SAM
 .aws-sam/
 samconfig.toml
+
+# Generated Demo Video (upload to YouTube separately)
+andaaz-se-demo.mp4
