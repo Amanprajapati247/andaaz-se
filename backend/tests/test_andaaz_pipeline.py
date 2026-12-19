@@ -157,6 +157,32 @@ def test_voice_coach_qa_and_custom_video_upload(tmp_path: Path) -> None:
         up_json = up.json()
         assert up_json["title"] == "Test Masala Chai"
         assert len(up_json["andaaz_cues"]) >= 2
+        ing_names = {i["name"] for i in up_json["ingredients"]}
+        assert "Full-Cream Milk" in ing_names
+        assert "Fresh Ginger (Adrak)" in ing_names
+        assert "Thoda Sa" not in ing_names
+
+
+def test_auto_transcribe_uploaded_video_without_text() -> None:
+    sample_mp4 = Path(__file__).resolve().parent.parent / "samples" / "dadi-gajar-halwa.mp4"
+    assert sample_mp4.exists()
+    with TestClient(app) as client:
+        up = client.post(
+            "/api/recipes/analyze",
+            data={
+                "title": "Auto Transcribed Halwa",
+                "narrator": "Dadi",
+                "servings": "6",
+                "transcript_text": "",
+            },
+            files={"video": ("dadi_halwa.mp4", sample_mp4.read_bytes(), "video/mp4")},
+        )
+        assert up.status_code == 200, up.text
+        data = up.json()
+        full_text = " ".join(s["text"].lower() for s in data["transcript_segments"])
+        assert len(data["transcript_segments"]) >= 2
+        assert any(k in full_text for k in ("gajar", "ghee", "halwa", "elaichi", "doodh", "karo"))
+        assert len(data["andaaz_cues"]) >= 1
 
 
 def test_aws_lambda_handlers_direct() -> None:

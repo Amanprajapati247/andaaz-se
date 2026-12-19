@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Film, Loader2, Radio, Square, Upload, Video, X } from 'lucide-react';
+import { Film, Loader2, Mic, Radio, Square, Upload, Video, X } from 'lucide-react';
 import type { RecipeDetail } from '../types/recipe';
 import { uploadAndAnalyzeRecipe } from '../api/client';
 
@@ -10,21 +10,21 @@ interface UploadModalProps {
 }
 
 export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreated }) => {
-  const [title, setTitle] = useState('Homemade Masala Chai (Live Test)');
-  const [narrator, setNarrator] = useState('Home Cook');
-  const [servings, setServings] = useState(2);
-  const [transcriptText, setTranscriptText] = useState(
-    'Pehle ek katori paani aur thoda sa adrak daal kar ubal aane do. Ab ek chutki chai patti aur thoda sa elaichi daal kar halka sunhera aur gaadha ho jaye tab tak pakao.'
-  );
+  const [title, setTitle] = useState('');
+  const [narrator, setNarrator] = useState('Dadi');
+  const [servings, setServings] = useState(4);
+  const [transcriptText, setTranscriptText] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Live webcam recorder
+  // Live webcam + speech caption capture
   const [recording, setRecording] = useState(false);
+  const [liveCaption, setLiveCaption] = useState('');
   const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const speechRecRef = useRef<{ stop: () => void } | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -32,6 +32,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
 
   const startRecording = async () => {
     setError(null);
+    setLiveCaption('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
@@ -55,20 +56,72 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
       mediaRecRef.current = rec;
       rec.start();
       setRecording(true);
+
+      // Start live speech transcription if available in browser
+      const SpeechRec =
+        (
+          window as unknown as {
+            SpeechRecognition?: new () => unknown;
+            webkitSpeechRecognition?: new () => unknown;
+          }
+        ).SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => unknown })
+          .webkitSpeechRecognition;
+      if (SpeechRec) {
+        const sr = new SpeechRec() as {
+          lang: string;
+          continuous: boolean;
+          interimResults: boolean;
+          onresult: (e: {
+            results: ArrayLike<{ isFinal?: boolean; 0: { transcript: string } }>;
+          }) => void;
+          onerror: () => void;
+          start: () => void;
+          stop: () => void;
+        };
+        sr.lang = 'en-IN';
+        sr.continuous = true;
+        sr.interimResults = true;
+        sr.onresult = (e) => {
+          const finals: string[] = [];
+          let interim = '';
+          for (let i = 0; i < e.results.length; i++) {
+            const r = e.results[i];
+            if (r.isFinal) finals.push(r[0].transcript);
+            else interim += r[0].transcript;
+          }
+          const combined = [...finals, interim].join(' ').trim();
+          setLiveCaption(combined);
+          if (finals.length > 0) {
+            setTranscriptText(finals.join('. ').trim());
+          }
+        };
+        sr.onerror = () => {};
+        sr.start();
+        speechRecRef.current = sr;
+      }
     } catch {
-      setError('Camera/microphone permission unavailable — upload any .mp4/.webm video below.');
+      setError('Camera or microphone unavailable — choose an MP4/WebM video file instead.');
     }
   };
 
   const stopRecording = () => {
     mediaRecRef.current?.stop();
+    try {
+      speechRecRef.current?.stop();
+    } catch {
+      // ignore if speech stopped already
+    }
+    if (liveCaption && !transcriptText.trim()) {
+      setTranscriptText(liveCaption);
+    }
     setRecording(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file) {
-      setError('Please choose a video file or record a quick kitchen clip first.');
+      setError('Please choose a video file or record a kitchen clip first.');
       return;
     }
     setLoading(true);
@@ -76,10 +129,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
     try {
       const detail = await uploadAndAnalyzeRecipe({
         file,
-        title,
-        narrator,
+        title: title.trim() || file.name.replace(/\.[^.]+$/, ''),
+        narrator: narrator.trim() || 'Dadi',
         servings,
-        transcriptText,
+        transcriptText: transcriptText.trim(),
       });
       onCreated(detail);
       onClose();
@@ -92,12 +145,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-cream rounded-2xl border border-stone-300 shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
-        <div className="px-5 py-4 bg-charcoal text-cream flex items-center justify-between rounded-t-2xl">
+      <div className="bg-cream rounded-3xl border border-stone-300 shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto">
+        <div className="px-5 py-4 bg-charcoal text-cream flex items-center justify-between rounded-t-3xl">
           <div className="flex items-center gap-2">
             <Film className="w-5 h-5 text-saffron" />
             <h3 className="font-display font-bold text-lg">
-              Upload or Record a Cooking Video
+              Record or Upload a Cooking Video
             </h3>
           </div>
           <button
@@ -112,31 +165,33 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-mono text-stone-600 mb-1">Recipe Title</label>
+              <label className="block text-xs font-medium text-stone-600 mb-1">
+                Recipe Name
+              </label>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                required
+                placeholder="e.g., Dadi's Gajar ka Halwa"
                 className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-mono text-stone-600 mb-1">Servings</label>
+              <label className="block text-xs font-medium text-stone-600 mb-1">Servings</label>
               <input
                 type="number"
                 min={1}
                 max={20}
                 value={servings}
-                onChange={(e) => setServings(Number(e.target.value) || 2)}
+                onChange={(e) => setServings(Number(e.target.value) || 4)}
                 className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-mono text-stone-600 mb-1">
-              Cook / Family Narrator
+            <label className="block text-xs font-medium text-stone-600 mb-1">
+              Who is cooking?
             </label>
             <input
               type="text"
@@ -148,13 +203,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
 
           {/* File Upload OR Live Webcam */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="border-2 border-dashed border-stone-300 hover:border-saffron bg-white rounded-xl p-4 cursor-pointer flex flex-col items-center justify-center text-center gap-2 transition">
+            <label className="border-2 border-dashed border-stone-300 hover:border-saffron bg-white rounded-2xl p-4 cursor-pointer flex flex-col items-center justify-center text-center gap-2 transition">
               <Upload className="w-6 h-6 text-saffron" />
               <div className="text-sm font-semibold text-ink">
                 {file ? file.name : 'Choose MP4 / WebM Video'}
               </div>
               <div className="text-xs text-stone-500">
-                Automatically aligned to exact steps & measurements
+                Audio is auto-transcribed and aligned to hand gestures
               </div>
               <input
                 type="file"
@@ -168,20 +223,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
               />
             </label>
 
-            <div className="border border-stone-300 bg-white rounded-xl p-4 flex flex-col items-center justify-center text-center gap-2">
+            <div className="border border-stone-300 bg-white rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2">
               {!recording ? (
                 <>
                   <Video className="w-6 h-6 text-cardamom" />
                   <button
                     type="button"
                     onClick={startRecording}
-                    className="px-3 py-1.5 rounded-lg bg-cardamom text-white text-xs font-semibold hover:bg-emerald-700 transition inline-flex items-center gap-1.5"
+                    className="px-4 py-1.5 rounded-full bg-cardamom text-white text-xs font-semibold hover:bg-emerald-700 transition inline-flex items-center gap-1.5"
                   >
                     <Radio className="w-3.5 h-3.5" />
-                    Record Webcam Clip
+                    Record Live Video
                   </button>
                   <div className="text-[11px] text-stone-500">
-                    Demo a pinch/pour gesture live
+                    Captures video + spoken commentary live
                   </div>
                 </>
               ) : (
@@ -191,12 +246,18 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
                     autoPlay
                     muted
                     playsInline
-                    className="w-full rounded-lg aspect-video bg-black"
+                    className="w-full rounded-xl aspect-video bg-black"
                   />
+                  {liveCaption && (
+                    <div className="w-full text-left text-[11px] bg-parchment px-2.5 py-1.5 rounded-lg text-ink flex items-center gap-1.5">
+                      <Mic className="w-3.5 h-3.5 text-terracotta shrink-0" />
+                      <span className="truncate">{liveCaption}</span>
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={stopRecording}
-                    className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="px-4 py-1.5 rounded-full bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Square className="w-3 h-3" /> Stop Recording
                   </button>
@@ -206,7 +267,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
                 <video
                   src={recordedPreviewUrl}
                   controls
-                  className="w-full rounded-lg aspect-video bg-black mt-1"
+                  className="w-full rounded-xl aspect-video bg-black mt-1"
                 />
               )}
             </div>
@@ -214,18 +275,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
 
           <div>
             <label className="block text-xs font-medium text-stone-600 mb-1">
-              Spoken Commentary / Notes (Optional)
+              Spoken Commentary (Optional — auto-transcribed if left blank)
             </label>
             <textarea
               rows={3}
               value={transcriptText}
               onChange={(e) => setTranscriptText(e.target.value)}
+              placeholder="Leave blank to auto-transcribe the video's spoken audio, or paste commentary like: Pehle thoda sa ghee daalo, jab tak gajar ghee na chhode bhuno..."
               className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
             />
-            <p className="text-[11px] text-stone-500 mt-1">
-              Include phrases like “thoda sa”, “ek chutki”, “ek katori”, or “jab tak ghee na
-              chhode” to pinpoint the exact hand gestures.
-            </p>
           </div>
 
           {error && (
@@ -238,14 +296,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-stone-300 text-sm font-medium text-stone-700 hover:bg-stone-100"
+              className="px-4 py-2 rounded-full border border-stone-300 text-sm font-medium text-stone-700 hover:bg-stone-100"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading || !file}
-              className="px-5 py-2 rounded-xl bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition inline-flex items-center gap-2 disabled:opacity-50"
+              className="px-5 py-2 rounded-full bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition inline-flex items-center gap-2 disabled:opacity-50"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
               {loading ? 'Decoding recipe...' : 'Decode Recipe'}

@@ -204,6 +204,76 @@ def _local_ingredient_context(phrase: str, full_segment_text: str) -> str:
     return f"{low_phrase} {next_words}".strip()
 
 
+def _infer_ingredient_name(phrase: str, seg_text: str) -> str:
+    """Resolve the real ingredient name from the local context around an Andaaz phrase."""
+    ctx = _local_ingredient_context(phrase, seg_text)
+    known = [
+        (("elaichi", "cardamom"), "Green Cardamom (Elaichi)"),
+        (("ghee",), "Pure Desi Ghee"),
+        (("butter",), "Unsalted Butter"),
+        (("oil", "tel"), "Cooking Oil"),
+        (("doodh", "milk"), "Full-Cream Milk"),
+        (("adrak", "ginger"), "Fresh Ginger (Adrak)"),
+        (("chai patti", "tea"), "Assam Tea Leaves"),
+        (("cheeni", "sugar"), "Sugar"),
+        (("gud", "jaggery"), "Jaggery (Gud)"),
+        (("gajar", "carrot"), "Red Carrots (Gajar)"),
+        (("khoya", "mawa"), "Khoya / Mawa"),
+        (("badam", "almond", "kaju", "cashew", "pista", "nut"), "Roasted Almonds & Cashews"),
+        (("dhaniya", "coriander"), "Fresh Coriander"),
+        (("namak", "salt"), "Salt"),
+        (("mirch", "chili"), "Kashmiri Red Chili"),
+        (("haldi", "turmeric"), "Turmeric Powder"),
+        (("jeera", "cumin"), "Cumin Seeds (Jeera)"),
+        (("hing",), "Asafoetida (Hing)"),
+        (("paani", "water"), "Water"),
+        (("pyaaz", "onion"), "Onions"),
+    ]
+    for keys, label in known:
+        if any(k in ctx for k in keys):
+            return label
+
+    tail = ctx.replace(phrase.lower(), "", 1).strip()
+    words = [re.sub(r"[^\w]", "", w) for w in tail.split()[:2]]
+    clean = " ".join(w for w in words if w and w not in {"aur", "and", "or", "ya", "daal", "kar", "ke", "mein"})
+    return clean.title() if clean else "Seasoning / Base Ingredient"
+
+
+def _format_beginner_step(
+    idx: int, seg: TranscriptSegment, cues_in_seg: list[AndaazCue]
+) -> tuple[str, str, str, str]:
+    """Turn raw Hinglish commentary into a clear step title, instruction, heat, and tip."""
+    low = seg.text.lower()
+    instruction = seg.text
+    for cue in cues_in_seg:
+        pattern = re.compile(re.escape(cue.spoken_phrase), re.I)
+        instruction = pattern.sub(
+            f"{cue.decoded_measurement} ({cue.spoken_phrase})", instruction, count=1
+        )
+
+    if any(k in low for k in ("garam", "ghee", "oil", "tel", "pehle", "tadka")):
+        title = "Warm Base & Aromatics"
+        heat = "Medium-Low"
+        tip = "Warm gently without smoking so spices bloom cleanly."
+    elif any(k in low for k in ("ghee na chhode", "bhuno", "sunhera", "roast", "caramel")):
+        title = "Sauté Until Visual Doneness"
+        heat = "Medium"
+        tip = "Watch the color deepen and wait for subtle oil/ghee sheen along the edges."
+    elif any(k in low for k in ("doodh", "milk", "paani", "water", "ubal", "gaadha", "simmer")):
+        title = "Simmer & Reduce"
+        heat = "Medium-Low"
+        tip = "Stir occasionally along the bottom so milk or thick base does not catch."
+    elif any(k in low for k in ("serve", "aakhir", "garnish", "elaichi", "dhaniya", "badam")):
+        title = "Finish & Garnish"
+        heat = "Low"
+        tip = "Add delicate aromatics and garnishes at the very end on Low heat."
+    else:
+        title = f"Cooking Stage {idx}"
+        heat = "Medium-Low"
+        tip = "Keep heat steady and match the pan look in Check My Pan."
+    return title, instruction, heat, tip
+
+
 def _calibrate_quantity_cue(
     phrase: str,
     full_segment_text: str,
@@ -542,15 +612,16 @@ def run_strands_recipe_pipeline(
             for cue in cues:
                 if cue.cue_type == "quantity_gesture":
                     seg = segment_by_cue.get(cue.cue_id)
+                    seg_text = seg.text if seg else cue.spoken_phrase
                     _, spoon, _, _ = _calibrate_quantity_cue(
                         cue.spoken_phrase,
-                        seg.text if seg else cue.spoken_phrase,
+                        seg_text,
                         cue.gesture_classification,
                         cue.cv_signals,
                     )
                     ingredients.append(
                         IngredientItem(
-                            name=cue.spoken_phrase.title(),
+                            name=_infer_ingredient_name(cue.spoken_phrase, seg_text),
                             dadi_phrase=cue.spoken_phrase,
                             exact_metric=cue.decoded_measurement,
                             imperial_or_spoon=spoon,
@@ -574,6 +645,7 @@ def run_strands_recipe_pipeline(
                 cp_id = checkpoints[idx].checkpoint_id if idx < len(checkpoints) else None
                 steps.append(RecipeStep(**{**st, "checkpoint_id": st.get("checkpoint_id", cp_id)}))
         else:
+            cue_lookup = {c.cue_id: c for c in cues}
             for idx, seg in enumerate(segments, start=1):
                 cp_id = next(
                     (
@@ -583,18 +655,20 @@ def run_strands_recipe_pipeline(
                     ),
                     None,
                 )
+                seg_cues = [cue_lookup[cid] for cid in seg.cue_ids if cid in cue_lookup]
+                st_title, st_inst, st_heat, st_tip = _format_beginner_step(idx, seg, seg_cues)
                 steps.append(
                     RecipeStep(
                         step_number=idx,
-                        title=f"Stage {idx}",
-                        instruction=seg.text,
+                        title=st_title,
+                        instruction=st_inst,
                         start_sec=seg.start_sec,
                         end_sec=seg.end_sec,
                         duration_min=round(max(1.5, (seg.end_sec - seg.start_sec) / 4.0), 1),
-                        heat_level="Medium-Low" if idx > 1 else "Medium",
+                        heat_level=st_heat,  # type: ignore[arg-type]
                         linked_cue_ids=seg.cue_ids,
                         checkpoint_id=cp_id,
-                        pro_tip="Watch the target frame color swatch and keep stirring gently so nothing scorches.",
+                        pro_tip=st_tip,
                     )
                 )
 

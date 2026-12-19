@@ -33,6 +33,7 @@ from .sample_generator import (
     generate_preset_pan_photo,
 )
 from .strands_agents import run_strands_coach_qa, run_strands_recipe_pipeline
+from .transcriber import transcribe_video_audio
 
 
 def _build_transcribe_json_schema(
@@ -120,9 +121,17 @@ def process_recipe_video(
                 )
             )
     else:
-        segments = build_segments_from_raw_transcript(
-            raw_transcript or "", timeline.duration_sec, speaker=narrator
-        )
+        whisper_segments = []
+        if not (raw_transcript or "").strip():
+            whisper_segments = transcribe_video_audio(
+                artifact_dir / "audio_16k.wav", speaker=narrator
+            )
+        if whisper_segments:
+            segments = whisper_segments
+        else:
+            segments = build_segments_from_raw_transcript(
+                raw_transcript or "", timeline.duration_sec, speaker=narrator
+            )
 
     # Trigger Amazon Transcribe & upload word-timestamp JSON to S3
     transcribe_payload = _build_transcribe_json_schema(f"andaaz-se-{recipe_id}", segments)
