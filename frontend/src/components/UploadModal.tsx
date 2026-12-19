@@ -97,7 +97,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
           <div className="flex items-center gap-2">
             <Film className="w-5 h-5 text-saffron" />
             <h3 className="font-display font-bold text-lg">
-              Decode a Cooking Video with Andaaz Se
+              Upload or Record a Cooking Video
             </h3>
           </div>
           <button
@@ -154,7 +154,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
                 {file ? file.name : 'Choose MP4 / WebM Video'}
               </div>
               <div className="text-xs text-stone-500">
-                Uploaded to S3 & scanned by OpenCV + Strands
+                Automatically aligned to exact steps & measurements
               </div>
               <input
                 type="file"
@@ -213,8 +213,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
           </div>
 
           <div>
-            <label className="block text-xs font-mono text-stone-600 mb-1">
-              Spoken Hinglish / English Commentary (for Amazon Transcribe Alignment)
+            <label className="block text-xs font-medium text-stone-600 mb-1">
+              Spoken Commentary / Notes (Optional)
             </label>
             <textarea
               rows={3}
@@ -223,8 +223,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
               className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
             />
             <p className="text-[11px] text-stone-500 mt-1">
-              Tip: Include phrases like “thoda sa”, “ek chutki”, “ek katori”, or “jab tak ghee na
-              chhode” to watch the OpenCV cue aligner locate the exact gesture frames!
+              Include phrases like “thoda sa”, “ek chutki”, “ek katori”, or “jab tak ghee na
+              chhode” to pinpoint the exact hand gestures.
             </p>
           </div>
 
@@ -248,7 +248,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
               className="px-5 py-2 rounded-xl bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition inline-flex items-center gap-2 disabled:opacity-50"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loading ? 'Analyzing Video with Strands...' : 'Upload to S3 & Decode'}
+              {loading ? 'Decoding recipe...' : 'Decode Recipe'}
             </button>
           </div>
         </form>
