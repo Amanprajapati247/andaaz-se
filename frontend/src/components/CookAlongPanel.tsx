@@ -103,7 +103,7 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
   const scaleFactor = targetServings / Math.max(1, recipe.servings);
   const scaleMeasure = (text: string): string => {
     if (Math.abs(scaleFactor - 1) < 0.01) return text;
-    return text.replace(/(\d+(?:\.\d+)?)\s*\/\s*(\d+)|\b\d+(?:\.\d+)?\b/g, (m, num, den) => {
+    const scaled = text.replace(/(\d+(?:\.\d+)?)\s*\/\s*(\d+)|\b\d+(?:\.\d+)?\b/g, (m, num, den) => {
       if (num && den) {
         const val = (Number(num) / Number(den)) * scaleFactor;
         return Number.isInteger(val) ? String(val) : val.toFixed(1).replace(/\.0$/, '');
@@ -111,6 +111,9 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
       const val = Number(m) * scaleFactor;
       return val >= 10 ? String(Math.round(val)) : val.toFixed(1).replace(/\.0$/, '');
     });
+    return scaled
+      .replace(/\b1\s+cups\b/gi, '1 cup')
+      .replace(/\b1\s+servings\b/gi, '1 serving');
   };
 
   const currentStep =
@@ -376,7 +379,7 @@ export const CookAlongPanel: React.FC<CookAlongPanelProps> = ({
                   −
                 </button>
                 <span className="font-medium text-ink min-w-[68px] text-center">
-                  {targetServings} servings
+                  {targetServings} {targetServings === 1 ? 'serving' : 'servings'}
                 </span>
                 <button
                   type="button"
