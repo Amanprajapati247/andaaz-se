@@ -1,0 +1,142 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Andaaz Se — Multimodal Winter Recipe & Kitchen Copilot.
+  Stores uploaded cooking videos and CV-extracted keyframes in S3, runs
+  word-timestamped Hinglish transcription via Amazon Transcribe, orchestrates
+  audio-visual cue alignment with AWS Strands Agents inside Lambda, and
+  persists structured beginner-proof recipes in DynamoDB.
+
+Globals:
+  Function:
+    Timeout: 120
+    MemorySize: 2048
+    Runtime: python3.13
+    Environment:
+      Variables:
+        AWS_MODE: aws
+        S3_BUCKET_NAME: !Ref MediaBucket
+        DYNAMODB_TABLE_NAME: !Ref RecipesTable
+        STRANDS_MODEL_PROVIDER: bedrock
+        BEDROCK_MODEL_ID: apac.anthropic.claude-3-5-sonnet-20241022-v2:0
+
+Parameters:
+  CorsAllowOrigin:
+    Type: String
+    Default: "*"
+
+Resources:
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "andaaz-se-media-${AWS::AccountId}-${AWS::Region}"
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ["*"]
+            AllowedMethods: [GET, PUT, POST, HEAD]
+            AllowedOrigins: [!Ref CorsAllowOrigin]
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireTempFrames
+            Status: Enabled
+            Prefix: tmp/
+            ExpirationInDays: 7
+
+  RecipesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: AndaazSeRecipes
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+
+  AndaazApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref CorsAllowOrigin]
+        AllowMethods: [GET, POST, DELETE, OPTIONS]
+        AllowHeaders: ["*"]
+
+  AnalyzeRecipeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: app.lambda_handlers.analyze_recipe_handler
+      Description: Runs S3 media check, Amazon Transcribe alignment, OpenCV motion/color extraction, and AWS Strands Agents.
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MediaBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RecipesTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+                - transcribe:GetTranscriptionJob
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+      Events:
+        AnalyzePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AndaazApi
+            Path: /api/recipes/{recipe_id}/analyze
+            Method: POST
+        ListRecipes:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AndaazApi
+            Path: /api/recipes
+            Method: GET
+        GetRecipe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AndaazApi
+            Path: /api/recipes/{recipe_id}
+            Method: GET
+
+  CheckMyPanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: app.lambda_handlers.check_my_pan_handler
+      Description: Compares a user's live kitchen pan photo against Dadi's target visual doneness frame via Strands VisualDonenessAgent.
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !Ref MediaBucket
+        - DynamoDBReadPolicy:
+            TableName: !Ref RecipesTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: "*"
+      Events:
+        CheckPanPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref AndaazApi
+            Path: /api/recipes/{recipe_id}/check-pan
+            Method: POST
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTP API endpoint URL for Amplify frontend VITE_API_BASE_URL
+    Value: !Sub "https://${AndaazApi}.execute-api.${AWS::Region}.amazonaws.com"
+  MediaBucketName:
+    Description: S3 Bucket for cooking videos, extracted keyframes, and transcripts
+    Value: !Ref MediaBucket
+  RecipesTableName:
+    Description: DynamoDB table storing decoded Andaaz Se recipes and AWS traces
+    Value: !Ref RecipesTable

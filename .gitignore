@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & Local State
+.env
+.env.local
+backend/.local_aws_state/
+backend/uploads/
+backend/storage/
+*.tsbuildinfo
+*.log
+*.tmp
+
+# AWS SAM
+.aws-sam/
+samconfig.toml

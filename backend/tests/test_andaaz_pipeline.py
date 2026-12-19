@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+os.environ["ANDAAZ_PRELOAD_SAMPLE"] = "0"
+os.environ["AWS_MODE"] = "moto"
+os.environ["STRANDS_MODEL_PROVIDER"] = "local-cv"
+
+from app.andaaz_parser import build_segments_from_raw_transcript, detect_cues_in_text  # noqa: E402
+from app.lambda_handlers import analyze_recipe_handler, check_my_pan_handler  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+def test_hinglish_andaaz_cue_detection_and_word_timestamps() -> None:
+    text = (
+        "Pehle kadhai mein do chammach ghee dalo, phir jab tak ghee na chhode bhuno "
+        "aur aakhir mein thoda sa elaichi powder daalo."
+    )
+    cues = detect_cues_in_text(text)
+    phrases = [c["phrase"].lower() for c in cues]
+    assert any("do chammach" in p for p in phrases)
+    assert any("ghee na chhode" in p for p in phrases)
+    assert any("thoda sa" in p for p in phrases)
+
+    segs = build_segments_from_raw_transcript(text, duration_sec=18.0, speaker="Dadi")
+    assert len(segs) >= 1
+    assert any(w.is_vague_cue for seg in segs for w in seg.words)
+
+
+def test_full_sample_pipeline_s3_transcribe_strands_dynamodb_and_media() -> None:
+    with TestClient(app) as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert "moto" in health.json()["aws_mode"]
+
+        res = client.post("/api/samples/dadi-gajar-halwa/analyze")
+        assert res.status_code == 200, res.text
+        data = res.json()
+
+        assert data["recipe_id"] == "dadi-gajar-halwa"
+        assert data["source_s3_uri"].startswith("s3://andaaz-se-media/recipes/dadi-gajar-halwa/")
+        assert len(data["andaaz_cues"]) >= 5
+        assert len(data["doneness_checkpoints"]) >= 2
+        assert len(data["steps"]) >= 4
+        assert len(data["ingredients"]) >= 5
+
+        # Verify Strands multi-agent tool calls actually ran
+        trace_agents = {t["agent_name"] for t in data["aws_telemetry"]["strands_agent_traces"]}
+        assert {"CueAlignmentAgent", "VisualDonenessAgent", "FirstTimerCoachAgent"}.issubset(
+            trace_agents
+        )
+
+        # Verify S3 objects and HTTP byte-range video streaming
+        assert len(data["aws_telemetry"]["s3_objects"]) >= 6
+        video_resp = client.get(data["video_url"], headers={"Range": "bytes=0-1023"})
+        assert video_resp.status_code == 206
+        assert video_resp.headers["accept-ranges"] == "bytes"
+        assert len(video_resp.content) == 1024
+
+        # Verify annotated CV ROI keyframe is served cleanly from S3
+        kf_url = data["andaaz_cues"][0]["keyframe_annotated_url"]
+        kf_resp = client.get(kf_url)
+        assert kf_resp.status_code == 200
+        assert kf_resp.headers["content-type"] == "image/jpeg"
+
+        # Verify DynamoDB persistence via list and detail endpoints
+        list_resp = client.get("/api/recipes")
+        assert list_resp.status_code == 200
+        assert any(item["recipe_id"] == "dadi-gajar-halwa" for item in list_resp.json())
+
+
+def test_check_my_pan_early_vs_target_and_custom_photo() -> None:
+    with TestClient(app) as client:
+        client.post("/api/samples/dadi-gajar-halwa/analyze")
+
+        early = client.post(
+            "/api/recipes/dadi-gajar-halwa/check-pan",
+            data={"checkpoint_id": "cp-01", "preset_stage": "early"},
+        )
+        assert early.status_code == 200, early.text
+        early_json = early.json()
+
+        target = client.post(
+            "/api/recipes/dadi-gajar-halwa/check-pan",
+            data={"checkpoint_id": "cp-01", "preset_stage": "target"},
+        )
+        assert target.status_code == 200, target.text
+        target_json = target.json()
+
+        assert target_json["verdict"] == "READY_FOR_NEXT_STEP"
+        assert target_json["readiness_score"] >= early_json["readiness_score"]
+
+        # Verify side-by-side comparison overlay JPEG exists in S3
+        img_resp = client.get(target_json["comparison_overlay_url"])
+        assert img_resp.status_code == 200
+
+        # Upload a synthetic cold green/blue pan image -> must NOT report ready
+        raw_img = np.full((240, 320, 3), (200, 120, 40), dtype=np.uint8)
+        ok, buf = cv2.imencode(".jpg", raw_img)
+        assert ok
+        custom = client.post(
+            "/api/recipes/dadi-gajar-halwa/check-pan",
+            data={"checkpoint_id": "cp-01"},
+            files={"image": ("cold_pan.jpg", buf.tobytes(), "image/jpeg")},
+        )
+        assert custom.status_code == 200
+        assert custom.json()["verdict"] in ("TOO_EARLY", "ALMOST_READY")
+
+
+def test_voice_coach_qa_and_custom_video_upload(tmp_path: Path) -> None:
+    with TestClient(app) as client:
+        client.post("/api/samples/dadi-gajar-halwa/analyze")
+
+        ask1 = client.post(
+            "/api/recipes/dadi-gajar-halwa/ask",
+            json={
+                "question": "How much cardamom is thoda sa?",
+                "current_video_sec": 18.0,
+                "active_step": 4,
+            },
+        )
+        assert ask1.status_code == 200
+        a1 = ask1.json()
+        assert "cardamom" in a1["answer"].lower() or "tsp" in a1["answer"].lower()
+        assert a1["jump_to_sec"] is not None
+
+        # Create a 4-second synthetic MP4 video with a motion burst around t=2.0s
+        vid_path = tmp_path / "custom_chai.mp4"
+        writer = cv2.VideoWriter(
+            str(vid_path), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (480, 270)
+        )
+        for idx in range(40):
+            frame = np.full((270, 480, 3), (50, 110, 175), dtype=np.uint8)
+            if 15 <= idx <= 28:
+                cv2.circle(frame, (240 + (idx - 15) * 6, 135), 40, (240, 240, 240), -1)
+            writer.write(frame)
+        writer.release()
+
+        up = client.post(
+            "/api/recipes/analyze",
+            data={
+                "title": "Test Masala Chai",
+                "narrator": "Aman",
+                "servings": "2",
+                "transcript_text": "Pehle ek katori doodh daalo, phir thoda sa adrak aur ubal aane tak pakao.",
+            },
+            files={"video": ("custom_chai.mp4", vid_path.read_bytes(), "video/mp4")},
+        )
+        assert up.status_code == 200, up.text
+        up_json = up.json()
+        assert up_json["title"] == "Test Masala Chai"
+        assert len(up_json["andaaz_cues"]) >= 2
+
+
+def test_aws_lambda_handlers_direct() -> None:
+    res = analyze_recipe_handler(
+        {
+            "routeKey": "POST /api/recipes/{recipe_id}/analyze",
+            "pathParameters": {"recipe_id": "chacha-dal-tadka"},
+        },
+        None,
+    )
+    assert res["statusCode"] == 200
+    body = json.loads(res["body"])
+    assert body["recipe_id"] == "chacha-dal-tadka"
+
+    pan_res = check_my_pan_handler(
+        {
+            "pathParameters": {"recipe_id": "chacha-dal-tadka"},
+            "body": json.dumps({"checkpoint_id": "cp-01", "preset_stage": "target"}),
+        },
+        None,
+    )
+    assert pan_res["statusCode"] == 200
+    assert json.loads(pan_res["body"])["verdict"] == "READY_FOR_NEXT_STEP"
