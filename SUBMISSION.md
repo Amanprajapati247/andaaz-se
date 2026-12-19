@@ -50,17 +50,17 @@ Every winter, students living away from home ask their parents or grandparents f
 Record your screen at `1080p` (`http://localhost:5173`) with clear voiceover:
 
 - **0:00 – 0:25 | The Hook & Problem**
-  - Show the clean **Andaaz Se** header and **Dadi's Winter Gajar ka Halwa** loaded in **Watch & Decode**.
+  - Show the clean **Andaaz Se** header and **Dadi's Winter Gajar ka Halwa** loaded in **1. Watch & Learn**.
   - *"Every winter we record Dadi making gajar ka halwa, and all she says is 'thoda sa elaichi' and 'jab tak ghee na chhode'. A microphone can't capture a pinch gesture — and her hands move right after she speaks."*
 - **0:25 – 1:05 | Interactive Video & Cue Spotlight (The "Hard Part")**
-  - Click `"thoda sa"` in the **What Dadi Says** feed (or the dot on the timeline) to jump directly to her pinch gesture.
-  - Toggle **Show Hand Focus** on the video, then click through the **Cue Spotlight** pills and flip between `Before` → `Exact Gesture` → `AI Motion View`.
+  - Click `"thoda sa"` in **Spoken Cues** (or the dot on the timeline) to jump directly to her pinch gesture and watch it play.
+  - Toggle **Hand Focus** below the video, then click through the **Cue Spotlight** pills and flip between `Before` → `Hand Moment` → `Motion Focus`.
 - **1:05 – 1:45 | Visual Doneness & Live "Check My Pan" Verifier**
-  - Switch to the **Check My Pan** tab.
-  - Show *When you start* vs *Ready look* for *"Before the Milk Goes In"*.
-  - Click **Try: Too Early** → show `Keep Cooking` guidance, then click **Try: Dadi Target** (or upload a photo!) → show `Ready for Next Step` (`99% Match`).
-- **1:45 – 2:10 | Interactive Cook Mode & Kitchen Copilot**
-  - Switch to **Cook Mode**, tick off ingredients, start the step countdown timer, click `Next Step`, and ask *"How much cardamom is thoda sa?"* in **Kitchen Copilot**.
-  - Briefly open **Upload Video** to show file upload + live webcam recording.
+  - Switch to **2. Check My Pan**.
+  - Show *Start* vs *Ready Look* for *"Before the Milk Goes In (Ghee Separation)"*.
+  - Click **Sample: Too Early** → show `Keep Cooking` guidance, then click **Sample: Ready Look** (or upload a photo!) → show `Ready · 99% Match`.
+- **1:45 – 2:10 | Interactive Cook Mode, Upload & Kitchen Copilot**
+  - Switch to **3. Cook Step-by-Step**, scale servings (`− / +`), check off ingredients, start the step countdown timer, click `Next`, and ask *"Can I substitute butter for ghee?"* or *"How much cardamom?"* in **Kitchen Copilot**.
+  - Briefly open **+ Upload Video** to show auto-transcribed MP4 upload + live webcam speech recording (plus **Share** & **Delete** controls).
 - **2:10 – 2:40 | Proof of AWS Integration (Critical for Judges!)**
-  - Click the subtle **Built with AWS** link at the bottom-right of the page to open the 4-stage AWS flow (`Amazon S3` → `Amazon Transcribe` → `AWS Strands Agents` → `Amazon DynamoDB`), then click **Developer Logs** to show the real executed Strands `@tool` traces!
+  - Click the subtle **Built with AWS** link at the bottom-right of the page to open the 4-stage AWS modal (`Amazon S3` → `Amazon Transcribe` → `AWS Strands Agents` → `Amazon DynamoDB`), then click **Developer Logs** to show the real executed Strands `@tool` traces (and briefly mention `infra/template.yaml` + `backend/Dockerfile`)!
