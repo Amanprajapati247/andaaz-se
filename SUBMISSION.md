@@ -63,4 +63,4 @@ Record your screen at `1080p` (`http://localhost:5173`) with clear voiceover:
   - Switch to **Cook Mode**, tick off ingredients, start the step countdown timer, click `Next Step`, and ask *"How much cardamom is thoda sa?"* in **Kitchen Copilot**.
   - Briefly open **Upload Video** to show file upload + live webcam recording.
 - **2:10 – 2:40 | Proof of AWS Integration (Critical for Judges!)**
-  - Switch to the **AWS Pipeline** tab showing the 4-stage flow (`Amazon S3` → `Amazon Transcribe` → `AWS Strands Agents` → `Amazon DynamoDB`), then click **Inspect Technical Logs & JSON** to reveal the real executed Strands `@tool` traces, S3 objects, Transcribe JSON, and DynamoDB record!
+  - Click the subtle **Built with AWS** link at the bottom-right of the page to open the 4-stage AWS flow (`Amazon S3` → `Amazon Transcribe` → `AWS Strands Agents` → `Amazon DynamoDB`), then click **Developer Logs** to show the real executed Strands `@tool` traces!

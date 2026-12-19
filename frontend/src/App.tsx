@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react';
 import {
   Camera,
   Clock,
-  Cloud,
   Flame,
   Loader2,
   Plus,
   Users,
   Utensils,
   Video,
+  X,
 } from 'lucide-react';
 import type { AndaazCue, RecipeDetail, RecipeSummary } from './types/recipe';
 import { analyzeSampleRecipe, getRecipe, listRecipes } from './api/client';
@@ -19,7 +19,7 @@ import { CookAlongPanel } from './components/CookAlongPanel';
 import { AwsArchitectureInspector } from './components/AwsArchitectureInspector';
 import { UploadModal } from './components/UploadModal';
 
-type TabId = 'decoder' | 'doneness' | 'cook' | 'aws';
+type TabId = 'decoder' | 'doneness' | 'cook';
 
 export function App() {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
@@ -32,6 +32,7 @@ export function App() {
   const [switchingSample, setSwitchingSample] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [awsModalOpen, setAwsModalOpen] = useState(false);
 
   const loadRecipeDetail = async (id: string) => {
     const detail = await getRecipe(id);
@@ -102,18 +103,6 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('aws')}
-              className={`hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border transition ${
-                activeTab === 'aws'
-                  ? 'bg-ink text-cream border-ink'
-                  : 'bg-white text-stone-600 border-stone-200 hover:border-saffron'
-              }`}
-            >
-              <Cloud className="w-3.5 h-3.5 text-saffron" />
-              AWS
-            </button>
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
@@ -217,13 +206,12 @@ export function App() {
                 </button>
               </section>
 
-              {/* Guided 3-Step Tabs + AWS */}
+              {/* Guided 3-Step Tabs */}
               <nav className="inline-flex flex-wrap items-center gap-1.5 bg-white/90 p-1.5 rounded-2xl border border-stone-200/80 shadow-sm">
                 {[
                   { id: 'decoder' as TabId, label: '1. Watch & Learn', icon: Video },
                   { id: 'doneness' as TabId, label: '2. Check My Pan', icon: Camera },
                   { id: 'cook' as TabId, label: '3. Cook Step-by-Step', icon: Utensils },
-                  { id: 'aws' as TabId, label: 'AWS', icon: Cloud },
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const active = activeTab === tab.id;
@@ -277,14 +265,38 @@ export function App() {
                   onJumpToSec={(sec) => triggerSeek(sec)}
                 />
               )}
-
-              {activeTab === 'aws' && (
-                <AwsArchitectureInspector telemetry={activeRecipe.aws_telemetry} />
-              )}
             </>
           )
         )}
       </main>
+
+      {activeRecipe && (
+        <footer className="max-w-6xl w-full mx-auto px-4 sm:px-6 pb-6 pt-2 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setAwsModalOpen(true)}
+            className="text-[11px] text-stone-400 hover:text-stone-600 transition"
+          >
+            Built with AWS
+          </button>
+        </footer>
+      )}
+
+      {awsModalOpen && activeRecipe && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-cream rounded-3xl border border-stone-300 shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-5 relative">
+            <button
+              type="button"
+              onClick={() => setAwsModalOpen(false)}
+              aria-label="Close"
+              className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-stone-200 text-stone-600"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <AwsArchitectureInspector telemetry={activeRecipe.aws_telemetry} />
+          </div>
+        </div>
+      )}
 
       <UploadModal
         open={uploadOpen}
