@@ -72,20 +72,6 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
             onPause={() => setIsPlaying(false)}
           />
 
-          {/* Floating Motion Focus Toggle */}
-          <button
-            type="button"
-            onClick={() => setShowMotionFocus((v) => !v)}
-            className={`absolute top-3 left-3 inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full backdrop-blur-md transition ${
-              showMotionFocus
-                ? 'bg-saffron text-white shadow-md'
-                : 'bg-black/55 text-white/90 hover:bg-black/75'
-            }`}
-          >
-            {showMotionFocus ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-            {showMotionFocus ? 'AI Motion Focus On' : 'Show Hand Focus'}
-          </button>
-
           {showMotionFocus && activeCue && (
             <div className="absolute top-3 right-3 w-48 sm:w-56 rounded-2xl overflow-hidden border-2 border-white/80 shadow-2xl bg-charcoal">
               <img
@@ -105,7 +91,7 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
 
         {/* Sleek Interactive Scrubber */}
         <div className="p-4 sm:p-5 space-y-3 bg-white">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
@@ -122,14 +108,28 @@ export const VideoStudio: React.FC<VideoStudioProps> = ({
               </div>
             </div>
 
-            {activeCue && (
-              <div className="text-xs text-stone-600 truncate max-w-[65%] text-right">
-                <span className="text-stone-400 mr-1.5">Active cue:</span>
-                <span className="font-semibold text-terracotta">
-                  “{activeCue.spoken_phrase}”
+            <div className="flex items-center gap-2">
+              {activeCue && (
+                <span className="hidden sm:inline text-xs text-stone-600 truncate max-w-[200px]">
+                  <span className="text-stone-400 mr-1">Cue:</span>
+                  <span className="font-semibold text-terracotta">
+                    “{activeCue.spoken_phrase}”
+                  </span>
                 </span>
-              </div>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() => setShowMotionFocus((v) => !v)}
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border transition ${
+                  showMotionFocus
+                    ? 'bg-saffron text-white border-saffron shadow-sm'
+                    : 'bg-cream text-ink border-stone-200 hover:border-saffron'
+                }`}
+              >
+                {showMotionFocus ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                {showMotionFocus ? 'Hand Focus On' : 'Show Hand Focus'}
+              </button>
+            </div>
           </div>
 
           <div

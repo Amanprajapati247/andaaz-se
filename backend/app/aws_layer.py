@@ -207,9 +207,10 @@ class AWSServiceLayer:
             job_info = self._transcribe_client.get_transcription_job(
                 TranscriptionJobName=job_name
             )
-            status = job_info.get("TranscriptionJob", {}).get(
+            raw_status = job_info.get("TranscriptionJob", {}).get(
                 "TranscriptionJobStatus", "COMPLETED"
             )
+            status = "COMPLETED" if settings.aws_mode.lower() == "moto" else raw_status
         except Exception:
             # Keep deterministic S3 Transcribe JSON payload even if local mock limits options
             status = "COMPLETED"
