@@ -131,6 +131,8 @@ export interface RecipeDetail {
   duration_sec: number;
   video_url: string;
   source_s3_uri: string;
+  owner_id?: string;
+  is_sample?: boolean;
   transcript_segments: TranscriptSegment[];
   andaaz_cues: AndaazCue[];
   doneness_checkpoints: DonenessCheckpoint[];
@@ -151,7 +153,19 @@ export interface RecipeSummary {
   checkpoint_count: number;
   duration_sec: number;
   source_s3_uri: string;
+  owner_id?: string;
+  is_sample?: boolean;
   created_at: string;
+}
+
+export interface JobStatusResponse {
+  job_id: string;
+  recipe_id: string;
+  status: 'QUEUED' | 'TRANSCRIBING' | 'ANALYZING_CV' | 'RUNNING_STRANDS' | 'COMPLETED' | 'FAILED';
+  progress_pct: number;
+  stage_label: string;
+  error?: string | null;
+  recipe?: RecipeDetail | null;
 }
 
 type int_like = number;

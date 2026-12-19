@@ -137,6 +137,8 @@ class RecipeDetail(BaseModel):
     duration_sec: float
     video_url: str
     source_s3_uri: str
+    owner_id: str = "public"
+    is_sample: bool = False
     transcript_segments: list[TranscriptSegment]
     andaaz_cues: list[AndaazCue]
     doneness_checkpoints: list[DonenessCheckpoint]
@@ -157,7 +159,42 @@ class RecipeSummary(BaseModel):
     checkpoint_count: int
     duration_sec: float
     source_s3_uri: str
+    owner_id: str = "public"
+    is_sample: bool = False
     created_at: str
+
+
+class PresignUploadRequest(BaseModel):
+    filename: str
+    content_type: str = "video/mp4"
+    file_size_bytes: int
+
+
+class PresignUploadResponse(BaseModel):
+    recipe_id: str
+    s3_key: str
+    upload_url: str
+    method: Literal["PUT", "POST_FALLBACK"]
+    expires_in_sec: int = 900
+
+
+class AsyncAnalyzeStartRequest(BaseModel):
+    recipe_id: str | None = None
+    s3_key: str | None = None
+    title: str = "Homemade Winter Recipe"
+    narrator: str = "Home Cook"
+    servings: int = 4
+    transcript_text: str = ""
+
+
+class JobStatusResponse(BaseModel):
+    job_id: str
+    recipe_id: str
+    status: Literal["QUEUED", "TRANSCRIBING", "ANALYZING_CV", "RUNNING_STRANDS", "COMPLETED", "FAILED"]
+    progress_pct: int
+    stage_label: str
+    error: str | None = None
+    recipe: RecipeDetail | None = None
 
 
 class PanCheckResponse(BaseModel):

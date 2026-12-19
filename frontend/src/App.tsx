@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   Camera,
+  Check,
   Clock,
   Flame,
   Loader2,
   Plus,
+  Share2,
+  Trash2,
   Users,
   Utensils,
   Video,
   X,
 } from 'lucide-react';
 import type { AndaazCue, RecipeDetail, RecipeSummary } from './types/recipe';
-import { analyzeSampleRecipe, getRecipe, listRecipes } from './api/client';
+import { analyzeSampleRecipe, deleteRecipe, getRecipe, listRecipes } from './api/client';
 import { VideoStudio } from './components/VideoStudio';
 import { CueDecoderPanel } from './components/CueDecoderPanel';
 import { DonenessCheckpointsPanel } from './components/DonenessCheckpointsPanel';
@@ -20,6 +23,25 @@ import { AwsArchitectureInspector } from './components/AwsArchitectureInspector'
 import { UploadModal } from './components/UploadModal';
 
 type TabId = 'decoder' | 'doneness' | 'cook';
+
+function readRecipeParamFromUrl(): string | null {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('recipe');
+  } catch {
+    return null;
+  }
+}
+
+function syncRecipeParamToUrl(recipeId: string) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('recipe', recipeId);
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    // ignore URL errors
+  }
+}
 
 export function App() {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
@@ -30,6 +52,8 @@ export function App() {
   const [currentVideoSec, setCurrentVideoSec] = useState(0);
   const [loading, setLoading] = useState(true);
   const [switchingSample, setSwitchingSample] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [awsModalOpen, setAwsModalOpen] = useState(false);
@@ -39,20 +63,26 @@ export function App() {
     setActiveRecipe(detail);
     setActiveCueId(detail.andaaz_cues[0]?.cue_id ?? null);
     setCurrentVideoSec(0);
+    syncRecipeParamToUrl(detail.recipe_id);
   };
 
   const refreshLibraryAndSelect = async (preferredId?: string) => {
     const list = await listRecipes();
     setRecipes(list);
-    const targetId = preferredId || list[0]?.recipe_id || 'dadi-gajar-halwa';
-    await loadRecipeDetail(targetId);
+    const urlId = readRecipeParamFromUrl();
+    const targetId = preferredId || urlId || list[0]?.recipe_id || 'dadi-gajar-halwa';
+    try {
+      await loadRecipeDetail(targetId);
+    } catch {
+      await loadRecipeDetail('dadi-gajar-halwa');
+    }
   };
 
   useEffect(() => {
     (async () => {
       try {
         setLoading(true);
-        await refreshLibraryAndSelect('dadi-gajar-halwa');
+        await refreshLibraryAndSelect();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to connect to server.');
       } finally {
@@ -68,6 +98,7 @@ export function App() {
       const detail = await analyzeSampleRecipe(sampleId);
       setActiveRecipe(detail);
       setActiveCueId(detail.andaaz_cues[0]?.cue_id ?? null);
+      syncRecipeParamToUrl(detail.recipe_id);
       const list = await listRecipes();
       setRecipes(list);
     } catch (err) {
@@ -75,6 +106,30 @@ export function App() {
     } finally {
       setSwitchingSample(null);
     }
+  };
+
+  const handleDeleteActive = async () => {
+    if (!activeRecipe || activeRecipe.is_sample || deletingId) return;
+    setDeletingId(activeRecipe.recipe_id);
+    setError(null);
+    try {
+      await deleteRecipe(activeRecipe.recipe_id);
+      await refreshLibraryAndSelect('dadi-gajar-halwa');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete recipe.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleShare = () => {
+    if (!activeRecipe) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('recipe', activeRecipe.recipe_id);
+    navigator.clipboard?.writeText(url.toString()).then(() => {
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2000);
+    });
   };
 
   const triggerSeek = (sec: number, cue?: AndaazCue) => {
@@ -145,7 +200,7 @@ export function App() {
           </button>
 
           {recipes
-            .filter((r) => r.recipe_id !== 'dadi-gajar-halwa' && r.recipe_id !== 'chacha-dal-tadka')
+            .filter((r) => !r.is_sample && r.recipe_id !== 'dadi-gajar-halwa' && r.recipe_id !== 'chacha-dal-tadka')
             .map((r) => (
               <button
                 key={r.recipe_id}
@@ -197,13 +252,45 @@ export function App() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('cook')}
-                  className="self-start md:self-auto px-5 py-2.5 rounded-full bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition shadow-sm shrink-0"
-                >
-                  Start Cooking →
-                </button>
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-cream hover:bg-parchment text-ink border border-stone-200 text-xs sm:text-sm font-semibold transition"
+                    title="Copy shareable recipe link"
+                  >
+                    {copiedShare ? (
+                      <>
+                        <Check className="w-4 h-4 text-cardamom" /> Link Copied
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="w-4 h-4" /> Share
+                      </>
+                    )}
+                  </button>
+
+                  {!activeRecipe.is_sample && (
+                    <button
+                      type="button"
+                      disabled={deletingId !== null}
+                      onClick={handleDeleteActive}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs sm:text-sm font-semibold transition disabled:opacity-50"
+                      title="Delete uploaded recipe"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {deletingId ? 'Deleting...' : 'Delete'}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('cook')}
+                    className="px-5 py-2.5 rounded-full bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition shadow-sm"
+                  >
+                    Start Cooking →
+                  </button>
+                </div>
               </section>
 
               {/* Guided 3-Step Tabs */}
@@ -305,6 +392,7 @@ export function App() {
           setActiveRecipe(created);
           setActiveCueId(created.andaaz_cues[0]?.cue_id ?? null);
           setActiveTab('decoder');
+          syncRecipeParamToUrl(created.recipe_id);
           const list = await listRecipes();
           setRecipes(list);
         }}

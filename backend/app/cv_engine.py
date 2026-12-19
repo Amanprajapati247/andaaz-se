@@ -16,7 +16,7 @@ from .models import CVMetrics, DonenessCheckpoint
 @dataclass
 class FrameSnapshot:
     timestamp_sec: float
-    frame_bgr: np.ndarray
+    frame_index: int
     motion_flux: float
     active_area_pct: float
     hsv_mean: list[float]
@@ -27,6 +27,7 @@ class FrameSnapshot:
 
 @dataclass
 class VideoTimelineAnalysis:
+    video_path: Path
     duration_sec: float
     fps: float
     width: int
@@ -157,6 +158,9 @@ def analyze_video_timeline(video_path: Path, artifact_dir: Path, sample_fps: flo
         if not ok:
             break
         if frame_idx % frame_stride == 0:
+            # Normalize large 1080p/4K frames so CV metrics stay fast and bounded in RAM
+            if frame.shape[1] > 960:
+                frame = cv2.resize(frame, (960, int(frame.shape[0] * 960 / frame.shape[1])))
             t_sec = round(frame_idx / max(fps, 1.0), 2)
             (
                 motion_flux,
@@ -171,7 +175,7 @@ def analyze_video_timeline(video_path: Path, artifact_dir: Path, sample_fps: flo
             snapshots.append(
                 FrameSnapshot(
                     timestamp_sec=t_sec,
-                    frame_bgr=frame,
+                    frame_index=frame_idx,
                     motion_flux=motion_flux,
                     active_area_pct=active_area,
                     hsv_mean=hsv_mean,
@@ -190,6 +194,7 @@ def analyze_video_timeline(video_path: Path, artifact_dir: Path, sample_fps: flo
     audio_curve = extract_audio_energy_curve(video_path, wav_path)
 
     return VideoTimelineAnalysis(
+        video_path=video_path,
         duration_sec=max(1.0, duration_sec),
         fps=fps,
         width=width,
@@ -355,12 +360,31 @@ def extract_cue_window_evidence(
         texture_energy_delta=round(peak_snap.texture_energy - before_snap.texture_energy, 2),
     )
 
-    # Save 3 evidence frames
+    # Pass 2: Seek only to the 3 required keyframe indices (O(1) RAM regardless of video length)
     prev_idx = max(0, samples.index(peak_snap) - 1)
     prev_snap = samples[prev_idx] if prev_idx < len(samples) else before_snap
+
+    def _load_frame(snap: FrameSnapshot) -> np.ndarray:
+        cap = cv2.VideoCapture(str(analysis.video_path))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, snap.frame_index)
+        ok, bgr = cap.read()
+        if not ok:
+            cap.set(cv2.CAP_PROP_POS_MSEC, snap.timestamp_sec * 1000.0)
+            ok, bgr = cap.read()
+        cap.release()
+        if not ok or bgr is None:
+            return np.zeros((360, 640, 3), dtype=np.uint8)
+        if bgr.shape[1] > 960:
+            bgr = cv2.resize(bgr, (960, int(bgr.shape[0] * 960 / bgr.shape[1])))
+        return bgr
+
+    before_bgr = _load_frame(before_snap)
+    peak_bgr = _load_frame(peak_snap)
+    prev_bgr = _load_frame(prev_snap) if prev_snap is not peak_snap else before_bgr
+
     annotated = _annotate_keyframe(
-        peak_snap.frame_bgr,
-        prev_snap.frame_bgr if prev_snap is not peak_snap else before_snap.frame_bgr,
+        peak_bgr,
+        prev_bgr,
         cue_label,
         cv_metrics,
         peak_snap.timestamp_sec,
@@ -370,8 +394,8 @@ def extract_cue_window_evidence(
     peak_path = artifact_dir / f"{cue_id}_peak.jpg"
     annotated_path = artifact_dir / f"{cue_id}_annotated.jpg"
 
-    cv2.imwrite(str(before_path), before_snap.frame_bgr, [cv2.IMWRITE_JPEG_QUALITY, 88])
-    cv2.imwrite(str(peak_path), peak_snap.frame_bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    cv2.imwrite(str(before_path), before_bgr, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    cv2.imwrite(str(peak_path), peak_bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
     cv2.imwrite(str(annotated_path), annotated, [cv2.IMWRITE_JPEG_QUALITY, 92])
 
     return (

@@ -1,13 +1,16 @@
 import React, { useRef, useState } from 'react';
-import { Film, Loader2, Mic, Radio, Square, Upload, Video, X } from 'lucide-react';
+import { Film, Loader2, Mic, Radio, ShieldCheck, Square, Upload, Video, X } from 'lucide-react';
 import type { RecipeDetail } from '../types/recipe';
-import { uploadAndAnalyzeRecipe } from '../api/client';
+import { uploadAndAnalyzeWithProgress } from '../api/client';
 
 interface UploadModalProps {
   open: boolean;
   onClose: () => void;
   onCreated: (recipe: RecipeDetail) => void;
 }
+
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const ALLOWED_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v']);
 
 export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreated }) => {
   const [title, setTitle] = useState('');
@@ -16,9 +19,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
   const [transcriptText, setTranscriptText] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
+  const [progressLabel, setProgressLabel] = useState('');
+  const [progressPct, setProgressPct] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  // Live webcam + speech caption capture
   const [recording, setRecording] = useState(false);
   const [liveCaption, setLiveCaption] = useState('');
   const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string | null>(null);
@@ -29,6 +33,26 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
   const chunksRef = useRef<Blob[]>([]);
 
   if (!open) return null;
+
+  const validateAndSetFile = (chosen: File | null) => {
+    setError(null);
+    if (!chosen) {
+      setFile(null);
+      return;
+    }
+    const dotIdx = chosen.name.lastIndexOf('.');
+    const ext = dotIdx >= 0 ? chosen.name.slice(dotIdx).toLowerCase() : '';
+    if (!ALLOWED_EXTS.has(ext)) {
+      setError('Unsupported format. Please select an MP4, WebM, or MOV video.');
+      return;
+    }
+    if (chosen.size > MAX_VIDEO_BYTES) {
+      setError('Video exceeds the 50 MB limit. Please upload a shorter clip.');
+      return;
+    }
+    setFile(chosen);
+    setRecordedPreviewUrl(null);
+  };
 
   const startRecording = async () => {
     setError(null);
@@ -57,7 +81,6 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
       rec.start();
       setRecording(true);
 
-      // Start live speech transcription if available in browser
       const SpeechRec =
         (
           window as unknown as {
@@ -125,15 +148,23 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
       return;
     }
     setLoading(true);
+    setProgressPct(5);
+    setProgressLabel('Starting...');
     setError(null);
     try {
-      const detail = await uploadAndAnalyzeRecipe({
-        file,
-        title: title.trim() || file.name.replace(/\.[^.]+$/, ''),
-        narrator: narrator.trim() || 'Dadi',
-        servings,
-        transcriptText: transcriptText.trim(),
-      });
+      const detail = await uploadAndAnalyzeWithProgress(
+        {
+          file,
+          title: title.trim() || file.name.replace(/\.[^.]+$/, ''),
+          narrator: narrator.trim() || 'Dadi',
+          servings,
+          transcriptText: transcriptText.trim(),
+        },
+        (lbl, pct) => {
+          setProgressLabel(lbl);
+          setProgressPct(pct);
+        }
+      );
       onCreated(detail);
       onClose();
     } catch (err) {
@@ -201,25 +232,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
             />
           </div>
 
-          {/* File Upload OR Live Webcam */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="border-2 border-dashed border-stone-300 hover:border-saffron bg-white rounded-2xl p-4 cursor-pointer flex flex-col items-center justify-center text-center gap-2 transition">
               <Upload className="w-6 h-6 text-saffron" />
               <div className="text-sm font-semibold text-ink">
-                {file ? file.name : 'Choose MP4 / WebM Video'}
+                {file ? file.name : 'Choose MP4 / WebM / MOV'}
               </div>
               <div className="text-xs text-stone-500">
-                Audio is auto-transcribed and aligned to hand gestures
+                Max 50 MB · Audio auto-transcribed
               </div>
               <input
                 type="file"
-                accept="video/*"
+                accept=".mp4,.webm,.mov,.m4v,video/*"
                 className="hidden"
-                onChange={(e) => {
-                  const chosen = e.target.files?.[0] ?? null;
-                  setFile(chosen);
-                  setRecordedPreviewUrl(null);
-                }}
+                onChange={(e) => validateAndSetFile(e.target.files?.[0] ?? null)}
               />
             </label>
 
@@ -236,7 +262,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
                     Record Live Video
                   </button>
                   <div className="text-[11px] text-stone-500">
-                    Captures video + spoken commentary live
+                    Captures video + spoken words
                   </div>
                 </>
               ) : (
@@ -286,6 +312,29 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
             />
           </div>
 
+          <div className="flex items-center gap-1.5 text-[11px] text-stone-500">
+            <ShieldCheck className="w-3.5 h-3.5 text-cardamom shrink-0" />
+            <span>Private to your session. Uploaded clips automatically expire after 7 days.</span>
+          </div>
+
+          {loading && (
+            <div className="rounded-2xl bg-white border border-stone-200 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-ink">
+                <span className="inline-flex items-center gap-1.5">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-saffron" />
+                  {progressLabel}
+                </span>
+                <span className="font-mono text-terracotta">{progressPct}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-stone-200 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-saffron to-cardamom transition-all duration-300"
+                  style={{ width: `${Math.max(5, progressPct)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
               {error}
@@ -295,8 +344,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
+              disabled={loading}
               onClick={onClose}
-              className="px-4 py-2 rounded-full border border-stone-300 text-sm font-medium text-stone-700 hover:bg-stone-100"
+              className="px-4 py-2 rounded-full border border-stone-300 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -306,7 +356,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ open, onClose, onCreat
               className="px-5 py-2 rounded-full bg-terracotta hover:bg-saffron text-white text-sm font-semibold transition inline-flex items-center gap-2 disabled:opacity-50"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {loading ? 'Decoding recipe...' : 'Decode Recipe'}
+              {loading ? 'Decoding...' : 'Decode Recipe'}
             </button>
           </div>
         </form>

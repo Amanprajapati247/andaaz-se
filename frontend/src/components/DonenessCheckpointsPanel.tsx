@@ -151,11 +151,16 @@ export const DonenessCheckpointsPanel: React.FC<DonenessCheckpointsPanelProps> =
               Upload Photo
               <input
                 type="file"
-                accept="image/*"
+                accept=".jpg,.jpeg,.png,.webp,image/*"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) runPanCheck({ file: f });
+                  if (!f) return;
+                  if (f.size > 10 * 1024 * 1024) {
+                    setError('Photo exceeds 10 MB limit.');
+                    return;
+                  }
+                  runPanCheck({ file: f });
                 }}
               />
             </label>

@@ -1,17 +1,15 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Andaaz Se — Multimodal Winter Recipe & Kitchen Copilot.
-  Stores uploaded cooking videos and CV-extracted keyframes in S3, runs
-  word-timestamped Hinglish transcription via Amazon Transcribe, orchestrates
-  audio-visual cue alignment with AWS Strands Agents inside Lambda, and
-  persists structured beginner-proof recipes in DynamoDB.
+  Andaaz Se — Production AWS Serverless Stack.
+  Containerized Lambda API & Async SQS Video Worker (OpenCV + Whisper + Strands Agents),
+  S3 Media Vault with lifecycle auto-expiry for private uploads, DynamoDB GSI table,
+  Cognito User Pool, and API Gateway throttling.
 
 Globals:
   Function:
-    Timeout: 120
-    MemorySize: 2048
-    Runtime: python3.13
+    Timeout: 300
+    MemorySize: 3008
     Environment:
       Variables:
         AWS_MODE: aws
@@ -19,28 +17,36 @@ Globals:
         DYNAMODB_TABLE_NAME: !Ref RecipesTable
         STRANDS_MODEL_PROVIDER: bedrock
         BEDROCK_MODEL_ID: apac.anthropic.claude-3-5-sonnet-20241022-v2:0
+        ALLOWED_ORIGINS: !Ref CorsAllowOrigin
+        MAX_VIDEO_MB: "50"
+        MAX_IMAGE_MB: "10"
 
 Parameters:
   CorsAllowOrigin:
     Type: String
-    Default: "*"
+    Default: "https://main.andaaz-se.amplifyapp.com"
 
 Resources:
   MediaBucket:
     Type: AWS::S3::Bucket
     Properties:
       BucketName: !Sub "andaaz-se-media-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
       CorsConfiguration:
         CorsRules:
           - AllowedHeaders: ["*"]
-            AllowedMethods: [GET, PUT, POST, HEAD]
+            AllowedMethods: [GET, PUT, HEAD]
             AllowedOrigins: [!Ref CorsAllowOrigin]
             MaxAge: 3600
       LifecycleConfiguration:
         Rules:
-          - Id: ExpireTempFrames
+          - Id: ExpireCustomUploadsAfter7Days
             Status: Enabled
-            Prefix: tmp/
+            Prefix: recipes/custom-
             ExpirationInDays: 7
 
   RecipesTable:
@@ -53,26 +59,114 @@ Resources:
           AttributeType: S
         - AttributeName: sk
           AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
       KeySchema:
         - AttributeName: pk
           KeyType: HASH
         - AttributeName: sk
           KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: by_created_at
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  AnalysisQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: andaaz-se-analysis-queue
+      VisibilityTimeout: 360
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: andaaz-se-users
+      AutoVerifiedAttributes: [email]
+      UsernameAttributes: [email]
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: andaaz-se-web
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
 
   AndaazApi:
     Type: AWS::Serverless::HttpApi
     Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
       CorsConfiguration:
         AllowOrigins: [!Ref CorsAllowOrigin]
         AllowMethods: [GET, POST, DELETE, OPTIONS]
-        AllowHeaders: ["*"]
+        AllowHeaders: ["Content-Type", "Authorization", "X-Session-Id"]
 
-  AnalyzeRecipeFunction:
+  ApiFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ../backend
+      DockerTag: python3.13-v1
     Properties:
-      CodeUri: ../backend/
-      Handler: app.lambda_handlers.analyze_recipe_handler
-      Description: Runs S3 media check, Amazon Transcribe alignment, OpenCV motion/color extraction, and AWS Strands Agents.
+      PackageType: Image
+      ImageConfig:
+        Command: ["app.lambda_handlers.analyze_recipe_handler"]
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MediaBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RecipesTable
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt AnalysisQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+                - transcribe:GetTranscriptionJob
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+      Events:
+        ListRecipes:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AndaazApi, Path: /api/recipes, Method: GET }
+        GetRecipe:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AndaazApi, Path: /api/recipes/{recipe_id}, Method: GET }
+        DeleteRecipe:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AndaazApi, Path: /api/recipes/{recipe_id}, Method: DELETE }
+        GetJob:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AndaazApi, Path: /api/jobs/{job_id}, Method: GET }
+        AskCoach:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AndaazApi, Path: /api/recipes/{recipe_id}/ask, Method: POST }
+        AnalyzeSample:
+          Type: HttpApi
+          Properties: { ApiId: !Ref AndaazApi, Path: /api/samples/{sample_id}/analyze, Method: POST }
+
+  AnalyzeWorkerFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ../backend
+      DockerTag: python3.13-v1
+    Properties:
+      PackageType: Image
+      ImageConfig:
+        Command: ["app.lambda_handlers.sqs_worker_handler"]
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref MediaBucket
@@ -84,34 +178,24 @@ Resources:
                 - transcribe:StartTranscriptionJob
                 - transcribe:GetTranscriptionJob
                 - bedrock:InvokeModel
-                - bedrock:InvokeModelWithResponseStream
               Resource: "*"
       Events:
-        AnalyzePost:
-          Type: HttpApi
+        SqsTrigger:
+          Type: SQS
           Properties:
-            ApiId: !Ref AndaazApi
-            Path: /api/recipes/{recipe_id}/analyze
-            Method: POST
-        ListRecipes:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref AndaazApi
-            Path: /api/recipes
-            Method: GET
-        GetRecipe:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref AndaazApi
-            Path: /api/recipes/{recipe_id}
-            Method: GET
+            Queue: !GetAtt AnalysisQueue.Arn
+            BatchSize: 1
 
   CheckMyPanFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ../backend
+      DockerTag: python3.13-v1
     Properties:
-      CodeUri: ../backend/
-      Handler: app.lambda_handlers.check_my_pan_handler
-      Description: Compares a user's live kitchen pan photo against Dadi's target visual doneness frame via Strands VisualDonenessAgent.
+      PackageType: Image
+      ImageConfig:
+        Command: ["app.lambda_handlers.check_my_pan_handler"]
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref MediaBucket
@@ -125,18 +209,18 @@ Resources:
       Events:
         CheckPanPost:
           Type: HttpApi
-          Properties:
-            ApiId: !Ref AndaazApi
-            Path: /api/recipes/{recipe_id}/check-pan
-            Method: POST
+          Properties: { ApiId: !Ref AndaazApi, Path: /api/recipes/{recipe_id}/check-pan, Method: POST }
 
 Outputs:
   ApiEndpoint:
-    Description: HTTP API endpoint URL for Amplify frontend VITE_API_BASE_URL
+    Description: HTTP API endpoint URL for Amplify VITE_API_BASE_URL
     Value: !Sub "https://${AndaazApi}.execute-api.${AWS::Region}.amazonaws.com"
   MediaBucketName:
-    Description: S3 Bucket for cooking videos, extracted keyframes, and transcripts
+    Description: S3 Bucket for cooking videos, keyframes, and recipe JSON
     Value: !Ref MediaBucket
   RecipesTableName:
-    Description: DynamoDB table storing decoded Andaaz Se recipes and AWS traces
+    Description: DynamoDB table storing recipe summaries and async job status
     Value: !Ref RecipesTable
+  CognitoUserPoolId:
+    Description: Cognito User Pool ID for public accounts
+    Value: !Ref UserPool

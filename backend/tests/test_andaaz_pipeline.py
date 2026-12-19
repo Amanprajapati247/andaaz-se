@@ -220,3 +220,123 @@ def test_aws_lambda_handlers_direct() -> None:
     )
     assert pan_res["statusCode"] == 200
     assert json.loads(pan_res["body"])["verdict"] == "READY_FOR_NEXT_STEP"
+
+
+def test_security_validation_media_guard_and_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi import HTTPException
+    from app.config import settings
+    from app.security import rate_limiter
+
+    with TestClient(app) as client:
+        # 1. Invalid video extension -> 415
+        bad_vid = client.post(
+            "/api/recipes/analyze",
+            data={"title": "Bad"},
+            files={"video": ("malware.exe", b"MZ...", "application/octet-stream")},
+        )
+        assert bad_vid.status_code == 415
+
+        # 2. Fake image magic bytes -> 415
+        client.post("/api/samples/dadi-gajar-halwa/analyze")
+        fake_img = client.post(
+            "/api/recipes/dadi-gajar-halwa/check-pan",
+            data={"checkpoint_id": "cp-01"},
+            files={"image": ("spoof.jpg", b"not-a-real-jpeg", "image/jpeg")},
+        )
+        assert fake_img.status_code == 415
+
+        # 3. Oversized upload -> 413
+        monkeypatch.setattr(settings, "max_video_bytes", 1024)
+        big_vid = client.post(
+            "/api/recipes/analyze",
+            data={"title": "Too Big"},
+            files={"video": ("huge.mp4", b"x" * 2048, "video/mp4")},
+        )
+        assert big_vid.status_code == 413
+        monkeypatch.setattr(settings, "max_video_bytes", 50 * 1024 * 1024)
+
+        # 4. Path traversal & non-media JSON blocked on /media/ -> 403
+        assert client.get("/media/recipes/dadi-gajar-halwa/recipe.json").status_code == 403
+        assert client.get("/media/transcripts/secret.json").status_code == 403
+
+        # 5. Rate limiter blocks burst above limit -> 429
+        rate_limiter.reset()
+        rate_limiter.check("test:ip", limit=2, window_sec=60)
+        rate_limiter.check("test:ip", limit=2, window_sec=60)
+        with pytest.raises(HTTPException) as exc_info:
+            rate_limiter.check("test:ip", limit=2, window_sec=60)
+        assert exc_info.value.status_code == 429
+        rate_limiter.reset()
+
+
+def test_session_isolation_delete_and_async_jobs(tmp_path: Path) -> None:
+    import time
+
+    vid_path = tmp_path / "async_clip.mp4"
+    writer = cv2.VideoWriter(
+        str(vid_path), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (480, 270)
+    )
+    for idx in range(30):
+        frame = np.full((270, 480, 3), (60, 130, 190), dtype=np.uint8)
+        if 10 <= idx <= 22:
+            cv2.circle(frame, (240, 135), 35, (235, 235, 235), -1)
+        writer.write(frame)
+    writer.release()
+
+    with TestClient(app) as client:
+        # Presign check
+        pre = client.post(
+            "/api/uploads/presign",
+            json={
+                "filename": "async_clip.mp4",
+                "content_type": "video/mp4",
+                "file_size_bytes": vid_path.stat().st_size,
+            },
+        )
+        assert pre.status_code == 200
+        pre_data = pre.json()
+        assert pre_data["recipe_id"].startswith("custom-")
+
+        # Async upload scoped to session alpha
+        alpha_headers = {"X-Session-Id": "alpha_session_1234"}
+        beta_headers = {"X-Session-Id": "beta_session_5678"}
+
+        job_resp = client.post(
+            "/api/recipes/analyze-async",
+            headers=alpha_headers,
+            data={
+                "recipe_id": pre_data["recipe_id"],
+                "title": "Alpha Private Halwa",
+                "narrator": "Alpha",
+                "servings": "2",
+                "transcript_text": "Pehle thoda sa ghee dalo aur bhuno.",
+            },
+            files={"video": ("async_clip.mp4", vid_path.read_bytes(), "video/mp4")},
+        )
+        assert job_resp.status_code == 200, job_resp.text
+        job_id = job_resp.json()["job_id"]
+
+        final_job = None
+        for _ in range(40):
+            poll = client.get(f"/api/jobs/{job_id}")
+            assert poll.status_code == 200
+            final_job = poll.json()
+            if final_job["status"] in ("COMPLETED", "FAILED"):
+                break
+            time.sleep(0.15)
+        assert final_job is not None and final_job["status"] == "COMPLETED"
+        rid = final_job["recipe"]["recipe_id"]
+
+        # Visible to Alpha, hidden from Beta's library list
+        alpha_ids = {r["recipe_id"] for r in client.get("/api/recipes", headers=alpha_headers).json()}
+        beta_ids = {r["recipe_id"] for r in client.get("/api/recipes", headers=beta_headers).json()}
+        assert rid in alpha_ids
+        assert rid not in beta_ids
+
+        # Built-in sample cannot be deleted; Beta cannot delete Alpha's recipe
+        assert client.delete("/api/recipes/dadi-gajar-halwa", headers=alpha_headers).status_code == 403
+        assert client.delete(f"/api/recipes/{rid}", headers=beta_headers).status_code == 403
+
+        # Alpha deletes cleanly -> 404 on subsequent fetch
+        assert client.delete(f"/api/recipes/{rid}", headers=alpha_headers).status_code == 200
+        assert client.get(f"/api/recipes/{rid}").status_code == 404

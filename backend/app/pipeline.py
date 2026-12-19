@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .andaaz_parser import (
     build_segments_from_raw_transcript,
@@ -22,6 +23,7 @@ from .models import (
     AWSTelemetrySnapshot,
     AndaazCue,
     CVMetrics,
+    JobStatusResponse,
     PanCheckResponse,
     RecipeDetail,
     StrandsTraceEvent,
@@ -76,27 +78,46 @@ def process_recipe_video(
     servings: int,
     raw_transcript: str | None = None,
     preset_meta: dict[str, Any] | None = None,
+    owner_id: str = "public",
+    is_sample: bool = False,
+    skip_s3_video_upload: bool = False,
+    progress_cb: Callable[[str, int, str], None] | None = None,
 ) -> RecipeDetail:
     """Run the complete S3 -> Transcribe -> OpenCV -> AWS Strands -> DynamoDB pipeline."""
     timings: dict[str, float] = {}
     artifact_dir = ARTIFACTS_DIR / recipe_id
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Upload source video to Amazon S3 via boto3
+    def _report(status: str, pct: int, label: str) -> None:
+        if progress_cb:
+            progress_cb(status, pct, label)
+
+    # 1. Upload source video to Amazon S3 via boto3 (unless already uploaded directly via presigned PUT)
     t0 = time.perf_counter()
     ext = video_path.suffix.lower() or ".mp4"
     content_type = "video/webm" if ext == ".webm" else "video/mp4"
     video_s3_key = f"recipes/{recipe_id}/source{ext}"
-    video_bytes = video_path.read_bytes()
-    video_s3_obj = aws_layer.upload_bytes(video_s3_key, video_bytes, content_type)
+    if skip_s3_video_upload:
+        from .models import S3ObjectInfo
+        video_s3_obj = S3ObjectInfo(
+            key=video_s3_key,
+            size_bytes=video_path.stat().st_size,
+            content_type=content_type,
+            uri=f"s3://{settings.s3_bucket_name}/{video_s3_key}",
+        )
+    else:
+        video_bytes = video_path.read_bytes()
+        video_s3_obj = aws_layer.upload_bytes(video_s3_key, video_bytes, content_type)
     timings["s3_upload_ms"] = round((time.perf_counter() - t0) * 1000, 1)
 
-    # 2. Run OpenCV + FFmpeg timeline analysis
+    # 2. Run memory-safe OpenCV + FFmpeg timeline analysis
+    _report("ANALYZING_CV", 30, "Scanning pan movement and audio track...")
     t1 = time.perf_counter()
     timeline = analyze_video_timeline(video_path, artifact_dir, sample_fps=4.0)
     timings["cv_timeline_scan_ms"] = round((time.perf_counter() - t1) * 1000, 1)
 
-    # 3. Build Transcript Segments (from preset or user commentary)
+    # 3. Build Transcript Segments (from preset or user commentary / Whisper ASR)
+    _report("TRANSCRIBING", 50, "Transcribing Hinglish speech...")
     t2 = time.perf_counter()
     if preset_meta and preset_meta.get("segments"):
         segments: list[TranscriptSegment] = []
@@ -199,6 +220,7 @@ def process_recipe_video(
     timings["cv_cue_alignment_ms"] = round((time.perf_counter() - t3) * 1000, 1)
 
     # 5. Orchestrate 3 AWS Strands Agents
+    _report("RUNNING_STRANDS", 80, "Matching hand gestures to measurements...")
     t4 = time.perf_counter()
     servings_val = int(preset_meta["servings"]) if preset_meta else servings
     (
@@ -267,6 +289,8 @@ def process_recipe_video(
         duration_sec=timeline.duration_sec,
         video_url=f"/media/{video_s3_key}",
         source_s3_uri=video_s3_obj.uri,
+        owner_id=owner_id,
+        is_sample=is_sample,
         transcript_segments=segments,
         andaaz_cues=calibrated_cues,
         doneness_checkpoints=checkpoints,
@@ -279,14 +303,20 @@ def process_recipe_video(
     ddb_preview = aws_layer.save_recipe(recipe)
     recipe.aws_telemetry.dynamodb_item_preview = ddb_preview
     aws_layer.save_recipe(recipe)
-    return recipe
+
+    # Cleanup temporary local video & WAV once stored in S3
+    if not is_sample:
+        video_path.unlink(missing_ok=True)
+        (artifact_dir / "audio_16k.wav").unlink(missing_ok=True)
+
+    return aws_layer.with_public_media_urls(recipe)
 
 
 def run_sample_recipe(sample_id: str) -> RecipeDetail:
     """Analyze (or load from DynamoDB) one of the built-in Hinglish sample recipes."""
     existing = aws_layer.get_recipe(sample_id)
     if existing is not None:
-        return existing
+        return aws_layer.with_public_media_urls(existing)
 
     if sample_id not in SAMPLE_CATALOG:
         raise KeyError(f"Unknown sample_id: {sample_id}")
@@ -301,6 +331,8 @@ def run_sample_recipe(sample_id: str) -> RecipeDetail:
         narrator=meta["narrator"],
         servings=meta["servings"],
         preset_meta=meta,
+        owner_id="public",
+        is_sample=True,
     )
 
 
@@ -312,16 +344,19 @@ def run_user_upload(
     narrator: str,
     servings: int,
     transcript_text: str,
+    owner_id: str = "anon",
+    recipe_id: str | None = None,
+    progress_cb: Callable[[str, int, str], None] | None = None,
 ) -> RecipeDetail:
-    recipe_id = f"custom-{uuid.uuid4().hex[:8]}"
-    artifact_dir = ARTIFACTS_DIR / recipe_id
+    rid = recipe_id or f"custom-{uuid.uuid4().hex[:8]}"
+    artifact_dir = ARTIFACTS_DIR / rid
     artifact_dir.mkdir(parents=True, exist_ok=True)
     ext = Path(filename).suffix.lower() or ".mp4"
     video_path = artifact_dir / f"upload{ext}"
     video_path.write_bytes(file_bytes)
 
     return process_recipe_video(
-        recipe_id=recipe_id,
+        recipe_id=rid,
         video_path=video_path,
         title=title.strip() or "Custom Kitchen Video",
         subtitle=f"Uploaded cooking video decoded into exact metrics & checkpoints ({filename})",
@@ -329,7 +364,108 @@ def run_user_upload(
         servings=max(1, servings),
         raw_transcript=transcript_text,
         preset_meta=None,
+        owner_id=owner_id,
+        is_sample=False,
+        progress_cb=progress_cb,
     )
+
+
+def start_async_upload_job(
+    *,
+    filename: str,
+    file_bytes: bytes | None,
+    s3_key: str | None,
+    recipe_id: str | None,
+    title: str,
+    narrator: str,
+    servings: int,
+    transcript_text: str,
+    owner_id: str,
+) -> JobStatusResponse:
+    """Create a tracked async analysis job and run heavy AI/CV pipeline off the request thread."""
+    rid = recipe_id or f"custom-{uuid.uuid4().hex[:8]}"
+    job_id = f"job-{uuid.uuid4().hex[:10]}"
+    initial = JobStatusResponse(
+        job_id=job_id,
+        recipe_id=rid,
+        status="QUEUED",
+        progress_pct=10,
+        stage_label="Queued for video analysis...",
+    )
+    aws_layer.save_job(initial)
+
+    def _update(st: str, pct: int, lbl: str) -> None:
+        aws_layer.save_job(
+            JobStatusResponse(
+                job_id=job_id,
+                recipe_id=rid,
+                status=st,  # type: ignore[arg-type]
+                progress_pct=pct,
+                stage_label=lbl,
+            )
+        )
+
+    def _worker() -> None:
+        try:
+            if file_bytes is not None:
+                run_user_upload(
+                    filename=filename,
+                    file_bytes=file_bytes,
+                    title=title,
+                    narrator=narrator,
+                    servings=servings,
+                    transcript_text=transcript_text,
+                    owner_id=owner_id,
+                    recipe_id=rid,
+                    progress_cb=_update,
+                )
+            elif s3_key:
+                raw_vid, _ = aws_layer.get_bytes(s3_key)
+                ext = Path(s3_key).suffix.lower() or ".mp4"
+                artifact_dir = ARTIFACTS_DIR / rid
+                artifact_dir.mkdir(parents=True, exist_ok=True)
+                local_vid = artifact_dir / f"source{ext}"
+                local_vid.write_bytes(raw_vid)
+                process_recipe_video(
+                    recipe_id=rid,
+                    video_path=local_vid,
+                    title=title.strip() or "Custom Kitchen Video",
+                    subtitle="Decoded from S3 kitchen upload",
+                    narrator=narrator.strip() or "Home Cook",
+                    servings=max(1, servings),
+                    raw_transcript=transcript_text,
+                    preset_meta=None,
+                    owner_id=owner_id,
+                    is_sample=False,
+                    skip_s3_video_upload=True,
+                    progress_cb=_update,
+                )
+            else:
+                raise ValueError("Missing video upload or S3 key.")
+
+            aws_layer.save_job(
+                JobStatusResponse(
+                    job_id=job_id,
+                    recipe_id=rid,
+                    status="COMPLETED",
+                    progress_pct=100,
+                    stage_label="Recipe ready!",
+                )
+            )
+        except Exception as exc:
+            aws_layer.save_job(
+                JobStatusResponse(
+                    job_id=job_id,
+                    recipe_id=rid,
+                    status="FAILED",
+                    progress_pct=100,
+                    stage_label="Analysis failed",
+                    error=str(exc),
+                )
+            )
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return initial
 
 
 def run_pan_check(
@@ -428,7 +564,7 @@ def run_pan_check(
         target_hex=cp.target_hex,
         user_gloss_index=metrics["user_gloss_index"],
         target_gloss_index=cp.target_gloss_index,
-        comparison_overlay_url=f"/media/{s3_key}",
+        comparison_overlay_url=aws_layer.resolve_media_url(f"/media/{s3_key}"),
         strands_trace=[trace],
     )
 
